@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using HarmonyLib;
+using static AH16N.Instrument;
+
+namespace AH16N {
+    [DefaultExecutionOrder(950)]
+    internal sealed partial class FlightDeck:MonoBehaviour {
+        Aircraft a;
+        RotorShaft shaft;TurbineEngine engine;PowerSupply power;
+        UnitPart mastPart,enginePart;
+        MeshRenderer pfdFace,systemFace,radioFace;
+        Instrument pfd,sys,radio;
+        readonly Transform[] pedals=new Transform[4];
+        readonly MeshRenderer[] lights=new MeshRenderer[4];
+        readonly bool[] lit=new bool[4];
+        static readonly string[] legends={"LOW_RPM","FUEL_LOW","FIRE","CHIP"};
+        Transform gimbal,ball;
+        Crew leftSeat,rightSeat;
+        TargetCam sight;
+        Radar array;
+        FuelTank tank;
+        readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
+        bool ready,wasOn,initialized;
+        float next,boot,pedal,az,el;
+        readonly Dictionary<string,Transform> nodes=new Dictionary<string,Transform>();
+        Transform Node(string label)=>nodes.TryGetValue("LB_"+label,out var t)?t:null;
+        MeshRenderer Surface(string label)=>Node(label)?.GetComponent<MeshRenderer>();
+        internal void Attach(Aircraft plane){
+            a=plane;
+            foreach(var t in plane.GetComponentsInChildren<Transform>(true))
+                if(t.name.StartsWith("LB_",StringComparison.Ordinal))nodes[t.name]=t;
+            shaft=plane.GetComponentInChildren<RotorShaft>(true);
+            engine=plane.GetComponentInChildren<TurbineEngine>(true);
+            mastPart=shaft?shaft.GetComponent<UnitPart>():null;
+            enginePart=engine?engine.GetComponent<UnitPart>():null;
+            power=plane.GetComponent<PowerSupply>();tank=plane.GetComponent<FuelTank>();
+            sight=plane.GetComponentInChildren<TargetCam>(true);
+            array=plane.GetComponentInChildren<Radar>(true);
+            gimbal=Node("Gimbal");ball=Node("OpticalBall");
+            int n=0;
+            foreach(string p in new[]{"LA","LB","RA","RB"})pedals[n++]=Node("Pedal"+p);
+            if(plane.pilots!=null&&plane.pilots.Length==2){
+                leftSeat=new Crew(plane.pilots[0],plane.transform,Node("CyclicL"),Node("CollectiveL"),pedals[1],pedals[0]);
+                rightSeat=new Crew(plane.pilots[1],plane.transform,Node("CyclicR"),Node("CollectiveR"),pedals[3],pedals[2]);
+            }
+            for(int i=0;i<lights.Length;i++){lights[i]=Surface("Annunciator_"+legends[i]);Lamp(i,false,true);}
+            pfdFace=Surface("PFD");auxFace=Surface("Tactical");systemFace=Surface("PowerPage");radioFace=Surface("RadioLED");
+            ready=LinkGauges()&&auxFace&&pfdFace&&systemFace&&radioFace&&shaft&&engine;
+            if(!ready)LittleOwl.Log.LogWarning("Flight deck hierarchy incomplete. Check for old AH-16N bundles.");
+            LinkStructure();LinkRotors();FitCassettes();ConnectSensors();FindHelmet();LinkEdges();nodes.Clear();
+        }
+        void OnDestroy(){ReleaseEdges();ReleaseHelmet();DisconnectSensors();tailDisc?.Dispose();if(tornAlloy)Destroy(tornAlloy);foreach(var mesh in fractures)if(mesh)Destroy(mesh);pfd?.Dispose();sys?.Dispose();hover?.Dispose();radio?.Dispose();aux?.Dispose();}
+        void Lamp(int i,bool active,bool force=false){
+            if(!lights[i]||(!force&&lit[i]==active))return;
+            lit[i]=active;
+            Color hue=i==2?new Color(1,.065f,.01f):new Color(1,.40f,.022f);
+            block.Clear();block.SetColor("_BaseColor",active?hue:new Color(.076f,.058f,.05f));
+            block.SetColor("_EmissionColor",active?hue*2.2f:Color.black);
+            lights[i].SetPropertyBlock(block);
+        }
+        static readonly System.Reflection.FieldInfo fire=AccessTools.Field(typeof(FuelTank),"onFire");
+        static readonly System.Reflection.FieldInfo optic=AccessTools.Field(typeof(TargetCam),"cam");
+        void ControlMotion(float dt){
+            var c=a.GetInputs();if(c==null)return;
+            pedal=Mathf.Lerp(pedal,Mathf.Clamp(c.yaw,-1,1),1-Mathf.Exp(-dt*16));
+            for(int i=0;i<4;i++)if(pedals[i])
+                pedals[i].localRotation=Quaternion.AngleAxis((i%2==0?1:-1)*pedal*12f,Vector3.right);
+            leftSeat?.Pose();rightSeat?.Pose();
+            if(!gimbal||!ball)return;
+            var goal=Vector3.forward;
+            if(sight&&optic?.GetValue(sight) is Camera lens&&lens&&lens.isActiveAndEnabled)
+                goal=a.transform.InverseTransformDirection(lens.transform.forward);
+            float yaw=Mathf.Clamp(Mathf.Atan2(goal.x,goal.z)*Mathf.Rad2Deg,-142,142);
+            float pitch=Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(goal.y,-1,1))*Mathf.Rad2Deg,-19,92);
+            az=Mathf.MoveTowards(az,yaw,dt*132);
+            el=Mathf.MoveTowards(el,pitch,dt*107);
+            gimbal.localRotation=Quaternion.AngleAxis(az,Vector3.up);
+            ball.localRotation=Quaternion.AngleAxis(el,Vector3.right);
+        }
+        void LateUpdate(){
+            if(!ready||!a||!a.rb){if(visorLive)StopHelmet();return;}
+            HandleHelmet();
+            float dt=Mathf.Min(.1f,Time.deltaTime);
+            ReleaseWreck();
+            if(dispenser&&!a.disabled)LiveCassettes(dispenser);
+            EvaluatePanels(false);ControlMotion(dt);AnimateHands(dt);
+            if(!a.LocalSim||a.Player==null||!GameManager.IsLocalAircraft(a)||Time.time<next)return;
+            next=Time.time+.038f;
+            if(!initialized){
+                initialized=true;
+                // The native cockpit component has now connected its rendering
+                // and camera events. Only the local panel draws these textures.
+                auxFace.sharedMaterial=pfdFace.sharedMaterial;
+                pfd=new Instrument(pfdFace,480,396);aux=new Instrument(auxFace,480,396);
+                sys=new Instrument(systemFace,300,354);hover=new Instrument(hoverFace,300,354);
+                radio=new Instrument(radioFace,320,132);
+            }
+            bool on=a.Ignition&&!a.disabled&&(!power||power.GetCharge()>.002f);
+            if(on&&!wasOn)boot=Time.time;
+            if(!on){
+                Backlight(0);
+                if(wasOn){
+                    foreach(var page in new[]{pfd,aux,sys,radio,hover}){page.Clear();page.Flush();}
+                    for(int i=0;i<4;i++)Lamp(i,false);
+                }
+                wasOn=false;return;
+            }
+            wasOn=true;
+            Instrument.brightness=LevelInfo.i?Mathf.Lerp(.58f,1f,Mathf.InverseLerp(.024f,.32f,LevelInfo.i.GetAmbientLight())):1;
+            float t=Time.time-boot;
+            Backlight(Mathf.InverseLerp(.95f,.58f,Instrument.brightness)*Mathf.SmoothStep(0,1,t*2.4f));
+            bool test=t<1.15f;
+            bool mastOff=!shaft||!mastPart||mastPart.IsDetached();
+            bool engineOff=!engine||!enginePart||enginePart.IsDetached();
+            float rotor=mastOff?0:Mathf.Max(0,shaft.GetRPM());
+            float fuel=Mathf.Clamp01(a.GetFuelLevel());
+            Lamp(0,test||rotor<431);
+            Lamp(1,test||fuel<.16f);
+            Lamp(2,test||(tank&&(fire?.GetValue(tank) as bool?==true)));
+            Lamp(3,test||mastOff||engineOff||mastPart.hitPoints<55f||enginePart.hitPoints<45f);
+            bool full=t<1.6f||Time.time>=refreshSlow||pendingBoot||lastMode!=a.gearDeployed;
+            lastMode=a.gearDeployed;pendingBoot=t<1.6f;
+            pfd.Clear();aux.Clear();
+            if(full){sys.Clear();radio.Clear();hover.Clear();refreshSlow=Time.time+.115f;}
+            if(t<1.6f){
+                Boot(pfd,"PRIMARY",t);Boot(aux,"NAVIGATION",t);
+                Boot(sys,"SYSTEMS",t);Boot(hover,"GROUND TRACK",t);
+            }else{
+                DisplayPair();
+                if(full){Systems(rotor,fuel,engineOff);LandingPage();}
+            }
+            pfd.Flush();aux.Flush();
+            UpdateRelay();
+            if(full){
+                radio.Rect(0,0,320,35,steel);
+                radio.Text(10,8,"INTERCOM",ice,19);radio.Right(310,8,"AH-16N",white,19);
+                radio.Mid(160,49,a.gearDeployed?"LANDING":"FLIGHT",a.gearDeployed?amber:green,32);
+                radio.Mid(160,98,a.flightAssist?"ASSIST ON":"MANUAL",white,20);
+                sys.Flush();radio.Flush();hover.Flush();
+            }
+        }
+        bool pendingBoot,lastMode;
+        float refreshSlow;
+        static void Boot(Instrument face,string page,float t){
+            int x=face.width/2,y=face.height/2;
+            face.Mid(x,y-113,"AH-16N",ice,34);
+            face.Mid(x,y-69,"LITTLE OWL",white,21);
+            face.Rect(x-64,y-35,128,2,steel);
+            face.Mid(x,y-19,page,white,23);
+            face.Mid(x,y+25,"SELF TEST",amber,19);
+            face.Rect(32,y+74,face.width-64,6,steel);
+            face.Rect(32,y+74,(int)((face.width-64)*Mathf.Clamp01(t/1.55f)),6,green);
+        }
+        static int R(float v)=>float.IsNaN(v)||float.IsInfinity(v)?0:Mathf.RoundToInt(Mathf.Clamp(v,-9999,9999));
+        void Flight(Instrument page){
+            bool imp=PlayerSettings.unitSystem==PlayerSettings.UnitSystem.Imperial;
+            var e=a.transform.eulerAngles;
+            var climb=a.rb.linearVelocity.y;
+            int heading=(R(e.y)+360)%360;
+            var v=a.rb.linearVelocity;
+            int speed=R(new Vector2(v.x,v.z).magnitude*(imp?1.9438445f:3.6f));
+            int alt=R(Mathf.Max(0,a.radarAlt)*(imp?3.28084f:1f));
+            float pitch=-Mathf.DeltaAngle(0,e.x),bank=Mathf.DeltaAngle(0,e.z);
+            page.Horizon(pitch,bank);
+            page.Rect(159,9,2,64,dim);page.Rect(319,9,2,64,dim);
+            page.Mid(79,6,imp?"GS KT":"GS KPH",ice,19);
+            page.Mid(240,6,"HDG",ice,19);
+            page.Mid(401,6,imp?"RALT FT":"RALT M",ice,19);
+            page.Mid(79,31,speed.ToString(),white,42);
+            page.Mid(240,31,heading.ToString("000"),green,42);
+            page.Mid(401,31,alt.ToString(),white,42);
+            for(int i=-20;i<=20;i+=5){
+                int x=240+i*10;
+                page.Rect(x-1,87,3,i%10==0?11:6,white);
+                if(i%10==0&&i!=0)page.Mid(x,102,((heading+i+360)%360).ToString("000"),white,17);
+            }
+            page.Line(227,88,240,101,amber,4);page.Line(240,101,253,88,amber,4);
+            page.Text(9,305,"P "+R(pitch).ToString("+0;-0;0"),white,18);
+            page.Right(471,305,"BANK "+R(Mathf.Abs(bank))+(Mathf.Abs(bank)<.5f?"":bank>0?"L":"R"),white,18);
+            page.Rect(0,335,480,61,steel);
+            page.Text(13,356,imp?"VS FPM":"VS M/S",ice,18);
+            string rate=imp?R(climb*196.85f).ToString("+0;-0;0"):climb.ToString("+0.0;-0.0;0.0");
+            page.Right(264,349,rate,climb< -7?amber:white,27);
+            page.Right(466,350,a.gearDeployed?"LAND":"FLIGHT",a.gearDeployed?amber:green,25);
+        }
+        void Systems(float rpm,float fuel,bool engineOff){
+            float kw=engineOff?0:Mathf.Max(0,engine.GetPower()*.001f);
+            float torque=shaft?Mathf.Max(0,shaft.GetTorque()):0;
+            sys.Rect(0,0,300,44,steel);sys.Mid(150,10,"SYSTEMS",ice,24);
+            Row(57,"PWR KW",kw/423,R(kw),kw>423?amber:green);
+            Row(117,"TQ %",torque/9500,R(torque/95),torque>9500?amber:green);
+            Row(177,"BAT %",power?power.GetCharge():0,R((power?power.GetCharge():0)*100),green);
+            Row(237,"FUEL KG",fuel,a.GetFuelQuantity().ToString("0.0",System.Globalization.CultureInfo.InvariantCulture),fuel<.16f?amber:green);
+            sys.Text(11,308,"ROTOR",ice,22);
+            sys.Right(290,304,R(rpm)+" RPM",rpm<431?amber:white,26);
+        }
+        void Row(int y,string label,float u,int number,Color32 col)=>Row(y,label,u,number.ToString(),col);
+        void Row(int y,string label,float u,string number,Color32 col){
+            sys.Text(11,y+5,label,white,23);sys.Right(290,y,number,col,32);
+            sys.Rect(11,y+39,279,7,steel);
+            sys.Rect(11,y+39,R(279*Mathf.Clamp01(u)),7,col);
+            for(int i=1;i<5;i++)sys.Rect(11+56*i,y+39,2,7,black);
+        }
+    }
+}

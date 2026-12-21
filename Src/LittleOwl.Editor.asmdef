@@ -1,0 +1,20 @@
+{
+    "name": "LittleOwl.Editor",
+    "references": [
+        "Blueprinter.Editor",
+        "Unity.Addressables",
+        "UnityEngine.UI",
+        "Unity.ResourceManager"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Assembly-CSharp.dll",
+        "Mirage.dll",
+        "Mirage.Components.dll",
+        "UniTask.dll"
+    ],
+    "autoReferenced": false
+}

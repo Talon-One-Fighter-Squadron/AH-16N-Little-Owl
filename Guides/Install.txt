@@ -1,0 +1,56 @@
+AH-16N Little Owl  •  1.0.0
+Nuclear Option   /   Windows x64   /   single-player
+
+INSTALL
+
+1. Exit Nuclear Option. Open Steam, right-click Nuclear Option, then choose
+   Manage > Browse local files. NuclearOption.exe should be in this folder.
+
+2. Use a compatible BepInEx 5 x64 Mono setup and NOBlueprinter 2.2.1.
+   The test build used Nuclear Option 0.35, BepInEx 5.4.23.5 and Windows x64.
+   Install the dependencies separately if you do not already have them.
+   https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5
+   https://github.com/nikkorap/NOBlueprinter-Releases/releases/tag/2.2.1
+
+   For a first-time setup, extract the BepInEx Windows x64 archive
+   beside NuclearOption.exe. Start the game once and exit. Place
+   Blueprinter_2.2.1.dll in BepInEx\plugins.
+
+3. Move previous development versions of this aircraft and its companion
+   flight-deck DLL outside the BepInEx folder. Keep any backups elsewhere.
+   Leave unrelated plugins and the Blueprinter loader in place.
+
+4. Merge the BepInEx folder from this ZIP into the game folder. The two
+   aircraft files should end up side by side at these paths.
+
+   BepInEx\plugins\Little Owl\AH-16N Little Owl_1.0.0.nobp
+   BepInEx\plugins\Little Owl\LittleOwl.dll
+
+   The blueprint contains the aircraft. The plugin runs the cockpit,
+   helmet view, mounts, cargo release, squad, skid logic and damage.
+   Keep the files together and update them as a pair. No Blender or Unity
+   installation is needed for flying.
+
+FIRST FLIGHT
+
+Start a local Free Flight on Heartland. Pick a helicopter pad and select
+AH-16N Little Owl. Try Light assault or Light scout for your first flight.
+Increase throttle to power up, wait for rotor speed to settle, then increase
+collective to lift off. Switch from LAND to FLIGHT using the gear control.
+See Pilot notes.txt for helmet, cargo and cockpit controls.
+
+CHECKS AND REMOVAL
+
+If the aircraft is missing, make sure the ZIP was extracted only once.
+Check BepInEx\LogOutput.log for Blueprinter, AH-16N Little Owl and
+kestrellittleowl. If the aircraft appears but the cockpit never starts,
+check for a mismatched DLL, a duplicate installation or zero throttle.
+The screens are dark until the aircraft has electrical power.
+
+To uninstall, exit the game and move the Little Owl folder outside
+BepInEx\plugins. Restore a backup only as a matching pair. Saved missions
+that refer to this aircraft need the mod installed to resolve that unit.
+
+Test scope covers local Windows single-player. Network synchronization,
+dedicated servers, VR and other game versions have not been certified.
+This is an independent fan project. No server installation is required.

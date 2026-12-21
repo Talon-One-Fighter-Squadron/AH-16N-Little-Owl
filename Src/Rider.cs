@@ -1,0 +1,266 @@
+using System;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Q=UnityEngine.Quaternion;
+using V=UnityEngine.Vector3;
+using M=UnityEngine.Matrix4x4;
+using static UnityEngine.Mathf;
+
+namespace AH16N {
+    // The Ibis passengers are baked together. Reference that Unity mesh directly,
+    // submit its clothing submesh only, and drive the 16 joints with a property
+    // block. No asset is cloned from disk, unpacked or written by this plugin.
+    internal sealed partial class Rider {
+        public Transform Root {get;private set;}
+        readonly Transform seal;
+        readonly Transform[] bones=new Transform[16];
+        readonly M[] joints=new M[16];
+        readonly MaterialPropertyBlock props=new MaterialPropertyBlock();
+        readonly Material shader;
+        readonly Mesh native;
+        readonly MeshRenderer uniform;
+        readonly SkinnedMeshRenderer preview;
+        static readonly int skin=Shader.PropertyToID("_Joints");
+        static readonly string[] uniforms={"_BaseMap","_BumpMap","_MetallicGlossMap","_OcclusionMap"};
+        static readonly V[] bind={
+            new V(0,.608f,-.063f),new V(0,.709f,-.066f),new V(0,1.216f,-.018f),new V(0,.525f,.291f),
+            new V(-.205f,1.108f,-.023f),new V(-.25f,.859f,.052f),new V(-.202f,.746f,.267f),
+            new V(-.114f,.609f,-.056f),new V(-.174f,.601f,.291f),new V(-.151f,.197f,.235f),
+            new V(.173f,1.083f,-.057f),new V(.19f,.834f,-.02f),new V(.106f,.74f,.213f),
+            new V(.108f,.609f,-.056f),new V(.135f,.601f,.287f),new V(.115f,.197f,.233f)
+        };
+        static readonly M basis=M.TRS(new V(.268f,0,-.16f),Q.Euler(0,180,0),V.one);
+        static readonly M[] inverse=Bind();
+        static M[] Bind(){
+            var from=new M[16];
+            for(int i=0;i<16;i++){
+                int limb=i<4?-1:(i-4)%6;
+                V axis=limb==2?(i==6?new V(.029f,-.067f,.092f):new V(-.034f,-.029f,.086f)):
+                    limb==0||limb==1||limb==3||limb==4?bind[i+1]-bind[i]:V.down;
+                Q q=Q.FromToRotation(V.down,axis);
+                from[i]=M.TRS(bind[i],q,V.one).inverse*basis;
+            }
+            return from;
+        }
+        static Mesh LiveIbis(MaterialPropertyBlock p){
+            if(!Encyclopedia.Lookup.TryGetValue("UtilityHelo1",out var entry)||!entry.unitPrefab)return null;
+            var w=entry.unitPrefab.GetComponentInChildren<WeaponManager>(true);
+            if(!w)return null;
+            foreach(var group in w.hardpointSets)foreach(var mount in group.weaponOptions){
+                if(!mount||mount.jsonKey!="Troopsx8_UtilityHelo1_F"||!mount.prefab)continue;
+                var filter=mount.prefab.GetComponentInChildren<MeshFilter>(true);
+                if(!filter||!filter.sharedMesh)continue;
+                var m=filter.sharedMesh;
+                if(m.vertexCount!=53874||m.subMeshCount!=3||m.GetIndexCount(2)!=170064)continue;
+                var materials=filter.GetComponent<MeshRenderer>().sharedMaterials;
+                if(materials.Length<3||!materials[2])continue;
+                foreach(string id in uniforms){
+                    var map=materials[2].GetTexture(id);if(!map)return null;
+                    p.SetTexture(id,map);
+                }
+                return m;
+            }
+            return null;
+        }
+        public Rider(Transform prefab,Transform parent,bool clone){
+            Root=clone?UnityEngine.Object.Instantiate(prefab,parent,false):prefab;
+            Root.name="Owl passenger";
+            seal=Root.Find("LB_NeckSeal");tube=Root.Find("LB_TubeKit");
+            for(int i=0;i<16;i++)bones[i]=Root.GetChild(i);
+            shader=Root.Find("Uniform").GetComponent<MeshRenderer>().sharedMaterial;
+            preview=Root.GetComponent<SkinnedMeshRenderer>();
+            if(shader&&shader.shader.isSupported&&SystemInfo.graphicsShaderLevel>=45)native=LiveIbis(props);
+            preview.enabled=!native;
+            if(native){
+                // A real child renderer participates in depth, shadows, cockpit
+                // culling and floating-origin updates with the rest of the airframe.
+                uniform=Root.Find("Uniform").GetComponent<MeshRenderer>();
+                var filter=uniform.gameObject.AddComponent<MeshFilter>();
+                filter.sharedMesh=native;
+                uniform.sharedMaterials=new[]{shader,shader,shader};
+                uniform.localBounds=new Bounds(V.zero,new V(2.3f,2.6f,2.3f));
+                uniform.allowOcclusionWhenDynamic=false;
+                uniform.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;
+                uniform.shadowCastingMode=ShadowCastingMode.On;uniform.receiveShadows=true;
+                props.SetColor("_BaseColor",new Color(.77f,.821f,.821f,1));
+                uniform.enabled=true;
+            }
+            Root.gameObject.SetActive(true);
+        }
+        public bool Uniform=>native;
+        public void Render(){
+            if(!native||!Root||!Root.gameObject.activeInHierarchy)return;
+            props.SetMatrixArray(skin,joints);
+            uniform.SetPropertyBlock(props);
+        }
+        public void Place(V center,Q yaw,float scale=1){
+            Root.SetPositionAndRotation(center,yaw);Root.localScale=V.one*scale;
+        }
+        internal Move lastPose;
+        V[] fallen;Q[] turned;
+        float blendUp;
+        internal void Recover(Rider other){
+            fallen=new V[16];turned=new Q[16];
+            Q diff=Q.Inverse(Root.rotation)*other.Root.rotation;
+            for(int i=0;i<16;i++){
+                fallen[i]=Root.InverseTransformPoint(other.Root.TransformPoint(other.poseP[i]));
+                turned[i]=diff*other.poseR[i];
+            }
+            blendUp=0;
+        }
+        internal void Rise(float t){
+            blendUp=Blend(t);
+            if(t>=1){fallen=null;turned=null;}
+        }
+        readonly V[] poseP=new V[16];
+        readonly Q[] poseR=new Q[16];
+        void Bone(int i,V p,Q r){
+            if(fallen!=null){
+                p=V.Lerp(fallen[i],p,blendUp);
+                r=Q.Slerp(turned[i],r,blendUp);
+            }
+            poseP[i]=p;poseR[i]=r;
+            if(native)joints[i]=M.TRS(p,r,V.one)*inverse[i];
+            else bones[i].SetLocalPositionAndRotation(p,r);
+        }
+        static V Dir(int i)=>bind[i]-bind[0];
+        static readonly float[] az={-6,1,5,7,1,-4,0,0};
+        static readonly float[] lean={2,-5,4,1,3,-3,-7,-3};
+        static readonly float[] look={23,-6,-15,-20,5,26,3,-5};
+        public static Q Facing(int i){
+            return Q.Euler(0,(i==6?16:i==3||i==4||i==5?90:-90)+az[i],0);
+        }
+        public static V Seat(int i) {
+            if(i==6)return new V(.356f,-.076f,.622f);
+            if(i==7)return new V(-.005f,.012f,-.07f);
+            return new V((i<3?-1:1)*(1.076f+(i%3==1?.049f:0)),-.194f,.031f+.577f*(1-i%3));
+        }
+        public static float Size(int i)=>i>=6?.919f:i%3==1?.971f:.993f;
+        static float Length(int i)=>(bind[i+1]-bind[i]).magnitude;
+        void Chain(int i,V a,V goal,V pole,Q end){
+            float r=native?Length(i):i==4||i==10?.302f:.431f;
+            float s=native?Length(i+1):i==4||i==10?.27f:.404f;
+            V f=goal-a;float d=Clamp(f.magnitude,Abs(r-s)+.001f,r+s-.0003f);f.Normalize();
+            V outwards=V.ProjectOnPlane(pole,f).normalized;
+            float k=(d*d+r*r-s*s)/(2*d);
+            V b=a+k*f+outwards*Sqrt(Max(0,r*r-k*k)),c=a+f*d;
+            Bone(i,a,Q.FromToRotation(V.down,b-a));Bone(i+1,b,Q.FromToRotation(V.down,c-b));Bone(i+2,c,end);
+        }
+        public static float Blend(float t){
+            t=Clamp01(t);return t*t*t*(t*(t*6-15)+10);
+        }
+        public struct Move {
+            public int idx;
+            public float now,reach,hang,release,brake,landing,run,walk,kneel,patrol;
+            public V hi,lo,boots,vertical,soleNormalL,soleNormalR;
+            public float soleL,soleR,draw,shock;
+            public bool planted;
+            public V leftPlant,rightPlant;
+            public Q leftRotation,rightRotation;
+            public V offset;
+            public V sight;
+        }
+        public void Sit(int idx,Transform air,float now){
+            Place(air.TransformPoint(Seat(idx)),air.rotation*Facing(idx),Size(idx));
+            Pose(new Move{idx=idx,now=now});
+        }
+        // Endpoints are offsets from the pelvis, including during the transition
+        // from the moving line to the decelerating run and outside knee plant.
+        public void Pose(Move m){
+            lastPose=m;
+            int idx=m.idx;
+            float now=m.now,seed=idx*2.438f;
+            float breath=Sin(now*1.75f+seed);
+            float gaze=Sin(now*.83f+seed)*3+Sin(now*.41f+seed*2)*6;
+            float pitch=lean[idx]+.43f*breath;
+            float stride=m.walk*PI*2;
+            float leanIn=Sin(m.hang*PI)*m.reach*(1-m.release);
+            float hold=m.hang*(1-m.release);
+            float ready=m.release;
+            pitch=Lerp(pitch,13,leanIn);
+            pitch=Lerp(pitch,-12-7*m.brake+2*Sin(3*now+seed),hold);
+            pitch=Lerp(pitch,6+10*m.run+16*m.landing+3*m.kneel,ready);
+            float twist=Sin(stride)*m.run*6+m.kneel*(-11+4*Sin(.81f*now+seed));
+            twist+=m.patrol*7.5f*Sin(now*.88f+seed)*Sin(.337f*now+seed);
+            twist=Lerp(twist,-4f*Side(idx),m.draw);pitch+=m.draw*1.5f-2.24f*m.shock;
+            Q chest=Q.Euler(pitch,twist,1.25f*Sin(now*.9f+seed)+2*Sin(stride)*m.run);
+            Q upright=m.vertical.sqrMagnitude>.1f?Q.Slerp(Q.identity,Q.FromToRotation(V.up,m.vertical),.81f):Q.identity;
+            chest=upright*chest;
+            V basePos=Dir(1);
+            Bone(0,V.zero,Q.identity);Bone(1,basePos,chest);
+            V Upper(int i)=>basePos+chest*(Dir(i)-basePos);
+            float watch=Lerp(look[idx]+gaze,4*Sin(now*1.3f+seed),m.reach);
+            watch=Lerp(watch,gaze*1.4f+4*Sin(now*.4f+seed),m.kneel);
+            Q head=Q.Euler(Lerp(5+1.3f*breath,21,m.reach)-16*m.release+4*m.landing,watch,1.5f*Sin(seed+now*.53f));
+            Q skull=chest*head;
+            if(m.draw>.001f&&m.sight.sqrMagnitude>.25f)skull=Q.Slerp(skull,Q.LookRotation(m.sight,m.vertical)*Q.Euler(3,0,-Side(idx)*7),Blend(m.draw));
+            Bone(2,Upper(2),skull);
+            if(seal)seal.SetLocalPositionAndRotation(poseP[2],Q.Slerp(poseR[1],poseR[2],.43f));
+            float bank=Sin(seed)*9;
+            V gun=new V(-.006f,.016f,idx>=6?.297f:.351f);
+            Q gunRot=Q.Euler(0,0,bank);
+            float sling=Blend(m.reach*1.5f);
+            // Swing the sling away from the hand line, then bring the stock
+            // into the shoulder as the rider reaches the outside of the circle.
+            gun=V.Lerp(gun,new V(.204f,.222f,.074f),sling);
+            gunRot=Q.Slerp(gunRot,Q.Euler(-13,34,-159),sling);
+            V readyAt=Upper(10)+chest*new V(-.069f,.029f,.382f);
+            readyAt+=new V(0,-.124f*(1-m.kneel)+.012f*m.run*Sin(stride),-.027f);
+            gun=V.Lerp(gun,readyAt,ready);
+            float aim=Lerp(117+4*Sin(stride),89+2*Sin(now*.63f+seed),m.kneel);
+            gunRot=Q.Slerp(gunRot,upright*Q.Euler(aim,twist*.3f+4*Sin(now*.7f+seed),1),ready);
+            if(!native)gun+=V.up*.262f*(1-Max(ready,sling));
+            Carry(m,ref gun,ref gunRot);
+            Strap();
+            Bone(3,gun,gunRot);
+            for(int j=0;j<2;j++){
+                int a=4+6*j,l=a+3,k=j==0?-1:1;
+                V hip=Dir(l);
+                float toe=.308f+.048f*Sin(seed+k*.773f);
+                V foot=new V(k*.157f,-.435f+.012f*Sin(seed+1.25f*k),toe);
+                if(idx==6)foot=new V(k*.101f,-.296f,.357f);
+                if(idx==7)foot=new V(k*.117f,-.269f,.388f);
+                Q ankle=Q.Euler(idx>=6?6:14+9*Sin(k*2f+seed),k*9,0);
+                foot=V.Lerp(foot,new V(k*.113f,-.438f,.352f),leanIn);
+                foot=V.Lerp(foot,m.boots+new V(k*(.054f+.066f*m.brake),.012f*k*(1-m.brake),-.016f-.077f*m.brake),m.hang);
+                ankle=Q.Slerp(ankle,Q.Euler(8-19*m.brake,k*10,k*6),m.hang);
+                float cycle=Repeat(m.walk+(j==0?.5f:0),1);
+                float swing=cycle<.5f?0:Sin((cycle-.5f)*PI*2);
+                float slide=cycle<.5f?.5f-2*cycle:Blend(2*cycle-1)-.5f;
+                // The sole moves rearward at running speed during stance.
+                V planted=new V(k*(.117f+.048f*m.landing),-.708f+.185f*m.landing+.146f*m.run*swing,.626f*slide*m.run+.042f);
+                bool down=(j==0)==((idx&1)==1);
+                float height=(idx&1)==1?.422f:.412f;
+                V crouch=down?new V(k*.19f,(j==0?.227f:.222f)-height,-.255f):new V(k*.17f,.102f-height,.354f);
+                if(m.patrol>0){
+                    planted=new V(k*.117f,-.604f,.042f)-m.offset;
+                    crouch-=m.offset;
+                }
+                planted.y+=(j==0?m.soleL:m.soleR)*(1-swing);
+                planted=V.Lerp(planted,crouch,m.kneel);
+                foot=V.Lerp(foot,planted,ready);
+                Q shoe=Q.Euler(32*swing*m.run,k*7,0);
+                if(down)shoe=Q.Slerp(shoe,Q.Euler(66,k*9,0),m.kneel);
+                V shoeUp=j==0?m.soleNormalL:m.soleNormalR;
+                if(shoeUp.sqrMagnitude>.5f)shoe=Q.Slerp(Q.identity,Q.FromToRotation(V.up,shoeUp),m.kneel)*shoe;
+                ankle=Q.Slerp(ankle,shoe,ready);
+                if(m.planted){foot=j==0?m.leftPlant:m.rightPlant;ankle=j==0?m.leftRotation:m.rightRotation;}
+                V pole=new V(k*(.13f+m.kneel*.09f),.12f,1);
+                if(down)pole=V.Lerp(pole,new V(k*.16f,-1,.63f),Blend(m.kneel));
+                Chain(l,hip,foot,pole,ankle);
+                V arm=Upper(a);
+                V grip=gun+gunRot*new V(k*.026f,.074f+k*.056f,.04f);
+                V low=gun+gunRot*(j==0?new V(-.032f,.038f,.054f):new V(.023f,-.113f,.078f));
+                grip=V.Lerp(grip,low,ready);
+                float clamp=Blend(Clamp01(m.reach*1.19f-(j==0?0:.19f)))*(1-Blend(Clamp01(ready*1.6f-(j==0?.6f:0))));
+                grip=V.Lerp(grip,j==0?m.hi:m.lo,clamp);
+                V handDir=V.Lerp(new V(-k*.063f,-.054f,.065f),new V(-k*.061f,.011f,.101f),ready);
+                handDir=V.Lerp(handDir,new V(-k*.061f,.056f,.059f),clamp);
+                V elbow=new V(k*(.54f+clamp*.44f),-.91f,-.44f);
+                ShoulderGrip(m,k,ref grip,ref handDir,ref elbow);
+                V wrist=grip-handDir;
+                Chain(a,arm,wrist,elbow,Q.FromToRotation(V.down,handDir));
+            }
+        }
+    }
+}

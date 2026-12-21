@@ -1,0 +1,71 @@
+AH-16N LITTLE OWL
+Pilot notes for Nuclear Option 0.35
+
+Starting on a helicopter pad
+
+Choose a helicopter pad, pick the Owl and select a preset. Raise the
+throttle. The warning lamps, displays and helmet symbology come on as
+the turbine starts. Allow the rotor to spool up before lifting off.
+A dark panel with zero throttle is normal.
+
+The two skids are fixed. The gear command swaps LAND and FLIGHT.
+Choose LAND for the downward video and skid brackets while airborne.
+The camera closes on contact. Flying low in FLIGHT leaves the
+forward page alone.
+
+Cockpit
+
+The large left screen carries the flight page and the live camera.
+Select a target in FLIGHT to see the targeting pod there. The centre
+stack carries engine, systems and ground motion data. Look right for
+the radar, countermeasures and stores or the squad display.
+
+In Settings > Controls > Flight, find AH-16N Helmet View. K is the
+default on a keyboard with that key free. Assign a spare key or
+controller button if K is already used. Toggle it in the cockpit
+for a translucent view with a blue wash and lightly marked skid
+contacts. You can also use the game's night vision.
+
+Loadout
+
+Light scout carries the two inboard rotary guns. Each 7.62 has 800
+rounds. The outboard stations remain available. Each main station
+takes up to four AGM-48s. The slim end rail accepts a pair. Strike
+uses both for a maximum of twelve missiles across the aircraft.
+The extra equipment adds weight. Check fuel and takeoff mass.
+
+Use Resupply or fit supply pods on the main stations. Open Manage
+Cargo to select the compact ammunition or fuel load for each side.
+Check terrain and clearance alongside the aircraft before dropping.
+
+Transport
+
+Select Transport or choose Infantry Squad in Cabin. The loadout
+exchanges the gun and store mounts for long seats and two rope
+guides. Six soldiers sit outside. Two ride in the cabin, including
+one in the observer's position.
+
+Select the squad and use the normal Fire command. Hover with both
+guides over clear, dry, solid ground. Each rope is 24 m long. The
+system keeps slack for movement, and each guide is above the skids.
+The right screen gives the correction needed for the higher side.
+A short cue appears on a slow approach or when you try to deploy.
+It clears in cruise. The pilot can see the active drop until the
+ropes are stowed.
+
+Small corrections are fine. Moving away or exceeding rope reach can
+stop the next group. People already descending keep moving and can
+fall if the ground is out of reach. A hard impact can kill them.
+If people remain aboard, stabilise and issue Fire again once the
+ropes are recovered.
+
+The team waits for the last landing, spreads out a little and guards
+the drop zone. Four soldiers have two AT-145 rounds each, in addition
+to their rifles. They can engage ground vehicles at 300 to
+1,200 m using their side's visual contacts. They hold fire if blocked.
+A carrier lowers the launcher after firing and waits at least eight
+seconds before selecting a second target. There is no resupply for
+the squad. Missiles can miss. The rifles are carried for the guard
+poses. Only the launchers fire. Each surviving member contributes
+to capture after the perimeter is established.
+Loss of the aircraft after deployment does not remove the ground team.

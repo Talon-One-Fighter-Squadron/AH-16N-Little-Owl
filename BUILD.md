@@ -1,0 +1,52 @@
+# Building AH-16N Little Owl
+
+For normal play, [install the release ZIP](README.md#install). The steps below are for editing and rebuilding the mod.
+
+## What is included
+
+| Folder | Contents |
+| --- | --- |
+| `Src` | Flight-deck plugin, shaders and Blueprinter editor scripts |
+| `Model` | Blender model and animation scripts, textures, cockpit lettering and instrument artwork |
+| `Baked` | Original aircraft geometry, pivot and sensor data, dispenser positions and custom rig weights |
+| `Guides` | The text files shipped with the aircraft |
+
+Stock stores, sounds and infantry appearances resolve against the installed game. `SeatRig.weights` holds animation weights for the installed infantry mesh. The alternate rig in `Model/trooper.py` is part of the mod. No game installation files, third-party mods, or reference models are included.
+
+## Windows build
+
+Use a short checkout path and open PowerShell there. Substitute your local paths in the examples. Build tools are separate downloads.
+
+### 1. Companion plugin
+
+Use a .NET SDK and a local Nuclear Option 0.35 installation with BepInEx 5.4.23.5 for Windows x64. Close the game.
+
+```powershell
+.\Build-FlightDeck.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\Nuclear Option'
+```
+
+This produces `Mods\LittleOwl.dll`. It references the local managed assemblies without copying them.
+
+### 2. Aircraft art
+
+Skip this step to use the supplied geometry. To regenerate the editable scene, use Blender 5.3.1. This rewrites the model export, so keep hand edits to generated files separately.
+
+```powershell
+.\Build-Airframe.ps1 -BlenderPath 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -Preview
+```
+
+Open `LittleOwl.blend` and play frames 1–961 at 60 fps. The scene previews startup, rotors and controls. Optional stores are in the Outliner. The plugin drives the in-game displays and squad animations. The included maps work as supplied. Some optional artwork generators use Pillow, NumPy and Windows fonts.
+
+### 3. Aircraft blueprint
+
+Use a dedicated [Blueprinter Editor](https://github.com/nikkorap/NOBlueprinter-Editor) project for Nuclear Option 0.35. Complete the [editor setup](https://github.com/nikkorap/NOBlueprinter-Editor/blob/main/GUIDE.md) using your own game installation. The editor project must have its game assemblies and reference placeholders prepared. Close Unity before running the batch build.
+
+```powershell
+.\Build-Blueprint.ps1 -ProjectPath 'D:\Owl\Editor' -EditorPath 'D:\Unity\6000.3.28f1\Editor\Unity.exe'
+```
+
+The builder installs its editor scripts under `Assets\Editor\LittleOwl`, writes the mod under `Assets\Blueprinter\Mods\KestrelLittleOwl` and produces `Mods\AH-16N Little Owl_1.0.0.nobp`. Use a separate project for each mod and version. For diagnostics see `Blueprint.log`.
+
+### 4. Local install
+
+Place the two output files side by side in `BepInEx\plugins\Little Owl` as described in the [installation guide](README.md#install). Leave Unity project files, local game data, the editor cache and all dependency bundles out of any player package.

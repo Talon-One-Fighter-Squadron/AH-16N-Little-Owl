@@ -1,0 +1,13 @@
+* -text
+*.cs text eol=lf
+*.shader text eol=lf
+*.ps1 text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.tsv text eol=lf
+*.asmdef text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.png binary
+*.bin binary
+*.weights binary

@@ -1,0 +1,23 @@
+# Local editor output and build products
+/Mods/
+/renders/
+/Library/
+/Assets/
+/Temp/
+/Logs/
+/BlueprinterCache/
+**/_donotship/
+*.blend
+*.blend[0-9]*
+*.nobp
+*.dll
+*.pdb
+*.log
+*.zip
+*.pyc
+__pycache__/
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
