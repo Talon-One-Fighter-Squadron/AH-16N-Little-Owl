@@ -83,6 +83,10 @@ def inspect_mechanisms():
     # Blade01 spun through all azimuths at both flap limits. All blades share its profile.
     pose('main rotor','Blade01',main,vs=stationary+list(names('TailRotor')))
     pose('head','Head',[(j,rotation('Head',(0,0,j))) for j in range(0,60,2)],skipFixed=('Mast','Shaft','Control strut','Return link'))
+    # The radar shaft now passes through a bore in the rotating crown.
+    # Include every azimuth and test the complete fixed assembly.
+    pose('bearing clearance','Head',[(j,rotation('Head',(0,0,j))) for j in range(360)],vs=names('Radome'))
+    assert report['motion']['bearing clearance']['collisions']==0, 'Spindle touches rotor head'
     pose('tail rotor','TailRotor',[(j,rotation('TailRotor',(j,0,0))) for j in range(0,180,2)],skipFixed=('Tail gearbox',))
     pose('sensor elevation','OpticalBall',[(i,rotation('OpticalBall',(i,0,0))) for i in range(-19,93)],vs=names('Gimbal'))
     pose('sensor heading','OpticalBall Gimbal',[(i,rotation('Gimbal',(0,0,i))) for i in range(-142,143,2)],skipFixed=('Azimuth flange','Camera plinth'))

@@ -67,9 +67,9 @@ def build_hulls():
     hullmesh('Cowl',[skirt(y,a,1,-.015) for y in (.188,.44,.91,1.36,1.412) for a in span(0,2*pi,14)[:-1]])
     for s in sides:
         hullmesh('Cowl',[(s*x,y,z) for x,y,z in [(.347,-.232,2.242),(.351,-.17,2.37),(.322,.176,2.57),(.089,.18,2.522),(.156,-.14,2.439),(.17,-.18,2.24),(.34,.24,2.218),(.122,.231,2.223)]],2 if s>0 else 1)
-    hullmesh('Radome',[(r*cos(a),r*sin(a),z) for r,z in ((.046,2.904),(.208,2.959),(.222,2.997),(.11,3.042),(.024,3.049)) for a in span(0,2*pi,14)[:-1]])
+    hullmesh('Radome',[(r*cos(a),r*sin(a),z) for r,z in ((.069,2.896),(.208,2.959),(.222,2.997),(.11,3.042),(.024,3.049)) for a in span(0,2*pi,14)[:-1]])
     hullmesh('Mast',tubepts((0,0,2.219),(0,0,2.863),.146,.119)+tubepts((0,0,2.541),(0,0,2.637),.175))
-    hullmesh('Saddle',[(s*max(.002,abs(pt.x)-.011),y,pt.z) for s in sides for y in (.458,.686,1.015,1.355,1.723,1.844,2.112,2.534) for u in (0,.21,.36,.54,.75,.87,.966) for pt in (fairing(y,u),)])
+    hullmesh('Saddle',[(s*max(.002,abs(pt.x)-.011),y,pt.z) for s in sides for y in (.458,.686,1.015,1.355,1.723,1.844,2.112,2.534) for u in (0,.21,.36,.54,.75,.87,.966) for pt in (fairing(y,u,matched=False),)])
     hullmesh('Boom',sum([arc(0,y,z,w-.003,h-.003) for y in (2.57,3.517,4.11,5.072) for w,z,h in [interp(y,boomT)]],[]))
     hullmesh('Fin',[(s*.044,y,z) for s in sides for y,z in ((4.38,1.687),(5.068,2.876),(5.402,2.883),(4.957,1.652))])
     hullmesh('Heel',[(s*.038,y,z) for s in sides for y,z in ((4.448,1.609),(4.769,1.53),(5.022,.783),(4.83,.788))])

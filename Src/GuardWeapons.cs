@@ -9,7 +9,7 @@ namespace AH16N {
     internal sealed partial class Perimeter {
         readonly List<TrackingInfo> reports=new List<TrackingInfo>(24);
         internal float nextClaim;
-        internal bool Reserved(Sentry self,GroundVehicle candidate){
+        internal bool Reserved(Sentry self,Unit candidate){
             foreach(var guard in soldiers){
                 if(!guard||guard==self)continue;
                 if(!guard.lost&&guard.victim==candidate)return true;
@@ -17,13 +17,13 @@ namespace AH16N {
             }
             return false;
         }
-        internal GroundVehicle FindVehicle(Sentry who){
+        internal Unit FindVehicle(Sentry who){
             var hq=who.unit.NetworkHQ;
             if(!hq||Time.time<nextClaim)return null;
             hq.GetTargetsWithinRange(reports,who.transform,Sentry.Radius,false);
-            float best=float.MaxValue;GroundVehicle pick=null;
+            float best=float.MaxValue;Unit pick=null;
             foreach(var t in reports){
-                if(t==null||!t.TryGetUnit(out Unit hit)||!(hit is GroundVehicle gv)||!gv||
+                if(t==null||!t.TryGetUnit(out Unit gv)||!Sentry.CanEngage(gv)||
                     !who.Visible(gv)||Reserved(who,gv))continue;
                 var diff=gv.transform.position-who.transform.position;
                 float weight=diff.magnitude+V.Angle(diff,who.transform.forward)*.74f;
@@ -37,7 +37,11 @@ namespace AH16N {
         // Deliberately a game loadout. All tracks, projectile physics, hit
         // testing, damage, guidance, sound and effects come from Nuclear Option.
         internal const float Minimum=300,Radius=1200;
-        internal GroundVehicle victim,lastVictim;
+        // The OTB-31 is a landing craft in the ship catalogue. Larger ships
+        // and unrecognized watercraft stay outside the squad's target set.
+        internal static bool CanEngage(Unit u)=>u && (u is GroundVehicle ||
+            (u is Ship && u.definition && u.definition.jsonKey=="LandingCraft1"));
+        internal Unit victim,lastVictim;
         internal Missile inFlight;
         internal int rounds;
         internal float nextLook;
@@ -59,9 +63,9 @@ namespace AH16N {
             return roundType;
         }
         V Eye=>transform.position+V.up*.457f;
-        static V Centre(GroundVehicle g)=>g.rb?g.rb.worldCenterOfMass:g.transform.position;
-        internal bool Visible(GroundVehicle vehicle){
-            if(!vehicle||vehicle.disabled||!vehicle.NetworkHQ||!unit||unit.disabled||!unit.NetworkHQ||
+        static V Centre(Unit g)=>g.rb?g.rb.worldCenterOfMass:g.transform.position;
+        internal bool Visible(Unit vehicle){
+            if(!CanEngage(vehicle)||vehicle.disabled||!vehicle.NetworkHQ||!unit||unit.disabled||!unit.NetworkHQ||
                 vehicle.NetworkHQ==unit.NetworkHQ||!unit.NetworkHQ.IsTargetPositionAccurate(vehicle,75))return false;
             var delta=Centre(vehicle)-Eye;
             if(delta.sqrMagnitude<Minimum*Minimum||delta.sqrMagnitude>Radius*Radius)return false;

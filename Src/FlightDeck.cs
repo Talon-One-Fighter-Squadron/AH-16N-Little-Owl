@@ -50,9 +50,9 @@ namespace AH16N {
             pfdFace=Surface("PFD");auxFace=Surface("Tactical");systemFace=Surface("PowerPage");radioFace=Surface("RadioLED");
             ready=LinkGauges()&&auxFace&&pfdFace&&systemFace&&radioFace&&shaft&&engine;
             if(!ready)LittleOwl.Log.LogWarning("Flight deck hierarchy incomplete. Check for old AH-16N bundles.");
-            LinkStructure();LinkRotors();FitCassettes();ConnectSensors();FindHelmet();LinkEdges();nodes.Clear();
+            LinkStructure();LinkRotors();FitCassettes();ConnectSensors();FindHelmet();LinkEdges();LinkShoes();nodes.Clear();
         }
-        void OnDestroy(){ReleaseEdges();ReleaseHelmet();DisconnectSensors();tailDisc?.Dispose();if(tornAlloy)Destroy(tornAlloy);foreach(var mesh in fractures)if(mesh)Destroy(mesh);pfd?.Dispose();sys?.Dispose();hover?.Dispose();radio?.Dispose();aux?.Dispose();}
+        void OnDestroy(){if(a)a.onSetPhysicsLod-=SecureMounts;FreeShoes();ReleaseEdges();ReleaseHelmet();DisconnectSensors();tailDisc?.Dispose();if(tornAlloy)Destroy(tornAlloy);foreach(var mesh in fractures)if(mesh)Destroy(mesh);pfd?.Dispose();sys?.Dispose();hover?.Dispose();radio?.Dispose();aux?.Dispose();}
         void Lamp(int i,bool active,bool force=false){
             if(!lights[i]||(!force&&lit[i]==active))return;
             lit[i]=active;
@@ -82,7 +82,7 @@ namespace AH16N {
         }
         void LateUpdate(){
             if(!ready||!a||!a.rb){if(visorLive)StopHelmet();return;}
-            HandleHelmet();
+            ShoeFrame();HandleHelmet();
             float dt=Mathf.Min(.1f,Time.deltaTime);
             ReleaseWreck();
             if(dispenser&&!a.disabled)LiveCassettes(dispenser);

@@ -112,7 +112,10 @@ def inside():
     for key,y in [('Saddle',2.547),('Boom',2.589),('Boom',4.974)]:
         part(key)
         w,c,h=interp(y,boomT)
-        web('Shear flange',y,c,w-.024,h-.024,.591,.013,10,'Titanium','Gunmetal',.88)
+        # The saddle receives the hollow end of the tail tube. Leave room
+        # for the returning wall and the rolled edge of its internal frame.
+        inset=.031 if key=='Saddle' else .024
+        web('Shear flange',y,c,w-inset,h-inset,.591,.013,10,'Titanium','Gunmetal',.88)
         for j in range(10):
             a=(j+.5)*.2*pi
             p=V(((w-.043)*spow(sin(a),.86),y,c+(h-.043)*spow(cos(a),.86)))

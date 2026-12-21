@@ -279,15 +279,34 @@ rings('Cabin deck',[[(sx*w,y,.818+.036*sz) for sx,sz in [(-1,-1),(1,-1),(1,1),(-
 rings('Firewall',[[hull(y,a,1,-.052) for a in span(0,360,52)[:-1]] for y in (.639,.703)],'Gunmetal',True,.006)
 rounded('Overhead',(0,.135,2.164),(.454,.741,.102),.049,'Parker',b=.019)
 part('Engine')
-def longloft(n,table,ma,k=22,N=30,p=.87):
-    R=[]
-    for y in span(table[0][0],table[-1][0],k):
-        w,z,h=interp(y,table)
-        R.append([(w*spow(sin(2*pi*i/N),p),y,z+h*spow(cos(2*pi*i/N),p)) for i in range(N)])
-    if n=='Tailcone':
-        # The tube is open at the bolted flange. Stringers and a driveshaft fill its cross section.
-        o=rings(n,R,ma,False);md=o.modifiers.new('Wall','SOLIDIFY');md.thickness=.007;return o
-    return rings(n,R,ma)
+def tail_socket(table):
+    # A continuous hollow ferrule sits 48 mm inside the fixed saddle. Its
+    # return is part of the tube, so the opening is visible after separation.
+    # The three short rows at the shoulder keep the painted tube's normals
+    # independent of the cut edge. The final rim is flat, not a rounded cap.
+    stations=[(2.522,-.0135),(2.523,-.0126),(2.546,-.0126),
+              (2.566,-.0126),(2.5695,-.0124),(2.5714,-.0116),
+              (2.5718,-.0035),(2.5723,-.0015),(2.5732,-.00048),
+              (2.5745,0),(2.579,0),(2.601,0)]
+    stations.extend((y,0) for y in span(2.620,5.120,40))
+    N=64
+    def section(y,d):
+        w,c,h=interp(y,table)
+        return [((w+d)*spow(sin(2*pi*i/N),.87),y,c+(h+d)*spow(cos(2*pi*i/N),.87)) for i in range(N)]
+    outer=[section(y,d) for y,d in stations]
+    inner=[section(y,d-.005 if y<2.572 else d-.007) for y,d in reversed(stations)]
+    rows=outer+inner
+    length=len(rows)*N
+    faces=[]
+    for t in range(0,length,N):
+        for i in range(N):
+            a=t+i;b=t+(i+1)%N
+            faces.append((a,b,(b+N)%length,(a+N)%length))
+    o=mesh('Tailcone',[p for row in rows for p in row],faces,'Carbon',True)
+    for i in range(N):
+        o.data.polygons[(len(outer)-1)*N+i].use_smooth=False
+        o.data.polygons[length-N+i].use_smooth=False
+    return o
 load('transmission')
 # A recessed exhaust duct, rolled lip and internal tail cone.
 jetZ=1.098
@@ -306,7 +325,7 @@ for i in range(5):
 part('Saddle',(0,1.315,1.845),'Cabin')
 part('Boom',(0,3.55,1.748),'Saddle')
 boomT=[(.18,.352,1.971,.25),(.624,.361,1.96,.255),(1.03,.33,1.931,.239),(1.31,.308,1.904,.232),(1.69,.26,1.875,.219),(2.11,.217,1.844,.204),(2.62,.19,1.801,.186),(2.89,.175,1.785,.171),(4.11,.14,1.704,.128),(5.12,.113,1.647,.108)]
-longloft('Tailcone',[(2.567,*interp(2.567,boomT))]+[t for t in boomT if t[0]>2.53],'Carbon',40,44)
+tail_socket(boomT)
 part('Saddle')
 # The saddle is a separate shell. Its two lower edges turn underneath at the
 # diagonal shear flange, then rise aft of the exhaust into the round tube.
@@ -317,7 +336,7 @@ def fairZ(y):
     v=max(0,min(1,(y-2.355)/.155))
     return interp(y,fair)[0]*(1-v)+v*(z-h)
 for s in (-1,1):
-    def fairing(y,u):
+    def fairing(y,u,matched=True):
         base,x=interp(y,fair)
         base=fairZ(y)
         if .345<y<1.819:
@@ -328,7 +347,12 @@ for s in (-1,1):
         high=z+h
         # Half section from the sill up to a rounded crown. Approaches the true
         # tail tube ellipse gradually behind the shroud.
-        zz=base+(high-base)*sin(u*pi/2)
+        # Match both halves to the very same 64 points as the tube. Sampling
+        # by height alone used to leave a flat spot beneath the coupling.
+        f=max(0,min(1,(y-2.045)/.462)) if matched else 0
+        f=f*f*(3-2*f)
+        height=(1-f)*sin(u*pi/2)+f*.5*(1-spow(cos(u*pi),.87))
+        zz=base+(high-base)*height
         h0=max(0,min(1,(zz-base)/max(.003,high-base)))
         # Straight generator along the lower panel, tangential return into the crown.
         def curve(a,b,x):
@@ -359,7 +383,7 @@ for s in (-1,1):
         width=panel*(1-arcFract)+wing*arcFract
         v=width*(1-tubeMix)+tubeX*tubeMix
         return V((s*max(.00001,v),y,zz))
-    Ygrid=sorted(set([round(p[0],5) for p in fair]+[round(y,5) for y in span(.23,2.57,116)]))
+    Ygrid=sorted(set([round(p[0],5) for p in fair]+[round(y,5) for y in span(.23,2.57,116)]+[2.56,2.566,2.5689]))
     U=span(0,1,32)
     patch('Dorsal saddle',fairing,Ygrid,U,'Carbon',s<0,.009)
     patch('Rear gusset',lambda y,u:(fairing(y,0).x*u,y,fairZ(y)),Ygrid,[0,1],'Gunmetal',s<0,.006)

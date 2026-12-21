@@ -59,6 +59,32 @@ namespace AH16N {
             }
             canopy=panes.ToArray();
             MateSkins();
+            // The game reconstructs its joints on each return to detailed physics.
+            a.onSetPhysicsLod+=SecureMounts;
+            SecureMounts();
+        }
+        void SecureMounts(){
+            if(!a||a.simplePhysics||!a.LocalSim||panels==null)return;
+            foreach(var p in panels){
+                switch(p.key){
+                    case "Saddle": case "Boom": case "Fin": case "Heel":
+                    case "TailDrive": case "Tailplane1": case "Tailplane-1":
+                    // The radar is fixed to the shaft. The rotating rotor head
+                    // and both sets of blades retain their own motion.
+                    case "Radome": break;
+                    default: continue;
+                }
+                if(!p.part||p.detached||p.part.IsDetached()||!p.part.rb||p.part.rb==a.rb)continue;
+                var links=p.part.Joints;
+                // Only the primary structural connection. Don't add a second
+                // load path, or reconnect a failed fastener or a damaged part.
+                if(links==null||links.Length==0||links[0]==null)continue;
+                var link=links[0];
+                var original=link.joint as FixedJoint;
+                if(!original||!original.connectedBody||original.breakForce<=0||original.breakTorque<=0)continue;
+                link.joint=RigidMount.Fit(original);
+                Destroy(original);
+            }
         }
         int matingPasses;
         bool newDebris;

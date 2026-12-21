@@ -13,7 +13,7 @@ Choose LAND for the downward video and skid brackets while airborne.
 The camera closes on contact. Flying low in FLIGHT leaves the
 forward page alone.
 
-Turning and landing in v1.0.1
+Turning and landing in v1.0.3
 
 In Free Flight, practise over a clear area before trying a tight pad.
 The heavier rotor carries speed through the first part of the turn.
@@ -74,8 +74,8 @@ ropes are recovered.
 
 The team waits for the last landing, spreads out a little and guards
 the drop zone. Four soldiers have two AT-145 rounds each, in addition
-to their rifles. They can engage ground vehicles at 300 to
-1,200 m using their side's visual contacts. They hold fire if blocked.
+to their rifles. They can engage ground vehicles and OTB-31
+landing craft from 300 to 1,200 m using their side's visual contacts. They hold fire if blocked.
 A carrier lowers the launcher after firing and waits at least eight
 seconds before selecting a second target. There is no resupply for
 the squad. Missiles can miss. The rifles are carried for the guard

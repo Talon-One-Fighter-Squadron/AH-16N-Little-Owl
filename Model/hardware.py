@@ -52,7 +52,22 @@ for z,t,r,m in [(2.465,.014,.085,'Parker'),(2.49,.176,.068,'Steel'),(2.567,.022,
     rod('Mast',(0,0,z),(0,0,z+t),r,'Gunmetal' if m=='Steel' else m,30,b=.004)
 part('Head',hub,'Mast')
 rod('Rotating swashplate',(0,0,2.622),(0,0,2.633),.182,'Parker',36,.184,.002)
-rod('Crown',(0,0,2.714),(0,0,2.839),.142,'Gunmetal',24,.111,.009)
+# The crown turns around the fixed mast and spindle. Leave a through-bore
+# instead of burying the bearing and the support in a solid cone.
+crown_profile=[(.134,2.714),(.139,2.715),(.141,2.718),(.141,2.723),
+               (.113,2.832),(.111,2.836),(.106,2.839),(.049,2.839),
+               (.047,2.837),(.047,2.788),(.049,2.786),(.065,2.786),
+               (.066,2.784),(.066,2.717),(.068,2.714)]
+def hub_crown(profile):
+    n=40
+    points=[(r*cos(a),r*sin(a),z) for r,z in profile for a in span(0,2*pi,n)[:-1]]
+    faces=[]
+    for row in range(len(profile)):
+        for k in range(n):
+            a=row*n+k;b=row*n+(k+1)%n
+            faces.append((a,b,(b+n)%len(points),(a+n)%len(points)))
+    mesh('Crown',points,faces,'Gunmetal',True,closed=True)
+hub_crown(crown_profile)
 rings('Head nut',[[(r*cos(a),r*sin(a),z) for a in span(0,2*pi,12)[:-1]] for r,z in
     ((.092,2.838),(.092,2.845),(.078,2.85),(.078,2.883),(.07,2.891),(.047,2.891),(.047,2.838),(.092,2.838))],'Gunmetal',False,.001,False)
 for k in range(6):

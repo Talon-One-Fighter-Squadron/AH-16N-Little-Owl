@@ -109,18 +109,22 @@ public static partial class LB {
             var cast=gear.Find("bumpstop_L");var axle=gear.Find("hub_L");
             // Start the native suspension line inside the welded shoe. A line
             // starting above it hits its own damage hull even in free flight.
-            // Move the origin and shorten travel by the same 130 mm to
-            // preserve both the tyre/contact datum and the static preload.
+            // Stiffer rear legs support the bench load. The wear strips follow
+            // these two contact points per rail, including dynamic squat.
             Local(cast,gear,new V(0,-.13f,0));Local(axle,gear,new V(0,-.26f,0));
             var wheel=axle.GetComponentInChildren<ParticleSystem>(true);Assert(wheel,"Skid contact particle source");
             Local(wheel.transform,axle,V.zero);
             var col=gear.GetComponent<BoxCollider>();col.center=new V((j<2?1:-1)*.007f,-.198f,0);col.size=new V(.036f,.038f,.176f);
+            // The stock gear must keep its two live audio references for the
+            // contact solver. Wheel loops must never play through a skid.
+            foreach(var sound in gear.GetComponentsInChildren<AudioSource>(true))sound.mute=true;
             var g=gear.GetComponent<LandingGear>();
             using(var e=new Edit(g)){
                 e.N("gearDoors",0);e.N("movingParts",0);e.N("joints",0);
                 e.Vals("attachedPart",skid,"aircraft",ac,"bumpStop",cast.gameObject,"castPoint",cast,"gearHinge",pivot,
                     "axle",axle,"unsprung",axle.gameObject,"gearCollider",col,"extendedDrag",.010f,
-                    "suspensionTravel",j%2==0?.151f:.18f,"maxCompression",.139f,"springRate",89000,"dampingRate",4760,
+                    "suspensionTravel",j%2==0?.1505f:.171f,"maxCompression",.139f,
+                    "springRate",j%2==0?124000:175000,"dampingRate",j%2==0?5770:7540,
                     "wheelRadius",.042f,"frictionCoef",.73f,"rollingResistance",.38f,"braked",true,"steering",false,
                     "mass",2.5f,"foldDegrees",.5f,"foldSpeed",15,"foldSound",null,"foldVolume",0f,
                     "hingeBaseAngles",V.zero,"hingeFoldMotion",V.zero,"dust",wheel);

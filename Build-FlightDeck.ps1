@@ -18,7 +18,9 @@ if(!$compiler){throw 'Install the .NET SDK to compile LittleOwl.dll.'}
 $null=New-Item -Path $Destination -ItemType Directory -Force
 $refs=Get-ChildItem $managed -File -Filter '*.dll'|Where-Object {$_.BaseName -match '^(mscorlib|netstandard|System(\..*)?|UnityEngine(\..*)?|Unity.TextMeshPro|Assembly-CSharp|Mirage|Mirage\.Components|Unity.Mathematics|Unity.Collections|UniTask|Newtonsoft.Json|JamesFrowen.ScriptableVariables|Unity.InputSystem|Rewired_Core)$'}
 $dll=Join-Path $Destination 'LittleOwl.dll'
-$options=@('-nologo','-noconfig','-nostdlib+','-optimize+','-target:library','-langversion:latest','-deterministic+',"-out:$dll")
+# Unity render passes capture the caller's source file, even in release builds.
+# Give every checkout the same virtual path and keep local usernames private.
+$options=@('-nologo','-noconfig','-nostdlib+','-optimize+','-target:library','-langversion:latest','-deterministic+',"-pathmap:$PSScriptRoot=/_/LittleOwl","-out:$dll")
 foreach($file in $refs){$options+="-r:$($file.FullName)"}
 foreach($file in 'BepInEx','0Harmony','MonoMod.Utils'){$options+="-r:$core\$file.dll"}
 foreach($file in 'Core.Runtime','Universal.Runtime','Core.Runtime.Shared'){$options+="-r:$managed\Unity.RenderPipelines.$file.dll"}

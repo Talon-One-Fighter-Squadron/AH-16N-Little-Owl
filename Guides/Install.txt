@@ -1,4 +1,4 @@
-AH-16N Little Owl  •  1.0.1
+AH-16N Little Owl  •  1.0.3
 Nuclear Option   /   Windows x64   /   single-player
 
 INSTALL
@@ -23,7 +23,7 @@ INSTALL
 4. Merge the BepInEx folder from this ZIP into the game folder. The two
    aircraft files should end up side by side at these paths.
 
-   BepInEx\plugins\Little Owl\AH-16N Little Owl_1.0.1.nobp
+   BepInEx\plugins\Little Owl\AH-16N Little Owl_1.0.3.nobp
    BepInEx\plugins\Little Owl\LittleOwl.dll
 
    The blueprint contains the aircraft. The plugin runs the cockpit,

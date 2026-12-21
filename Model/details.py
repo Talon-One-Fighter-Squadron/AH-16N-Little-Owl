@@ -106,7 +106,7 @@ for s in (-1,1):
         for a in span(.18,2.94,9):
             rivet((s*(w+.001)*spow(sin(a),.87),y+.008,c+(h+.001)*spow(cos(a),.87)),(s*sin(a),0,cos(a)),.0032,'Parker')
     def axisZ(y):return interp(y,boomT)[1]
-    tube('Lower tail joint',[tail(y,axisZ(y)-.086,s,.002) for y in span(2.513,4.968,37)],.0019,'Seal',8)
+    tube('Lower tail joint',[tail(y,axisZ(y)-.086,s,.002) for y in span(2.575,4.968,37)],.0019,'Seal',8)
     label('army',(0,3.203,axisZ(3.203)+.008),(0,s,0),Z,.134,w=1.016,bend=lambda v:tail(v.y,v.z+axisZ(v.y)-axisZ(3.203),s,.003),nx=43,ny=9)
     part('Saddle')
     def filletSkin(y,z,s,ofs=0):

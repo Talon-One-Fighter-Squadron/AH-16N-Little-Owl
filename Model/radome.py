@@ -4,10 +4,19 @@ def fit_radome():
     def turned(n,table,finish,N=48,cap=True):
         return rings(n,[[(r*cos(a),r*sin(a),z) for a in span(0,2*pi,N)[:-1]]
                      for r,z in table],finish,cap)
-    # Isolated mounting spindle above the moving hub and retention nut.
-    turned('Fixed spindle',[(.039,2.841),(.039,2.908),(.058,2.915),(.059,2.929)],'Parker',32)
-    turned('Spindle seal',[(.061,2.916),(.062,2.921),(.061,2.923)],'Rubber',32)
-    turned('Array carrier',[(.06,2.923),(.109,2.931),(.159,2.94),(.185,2.945),(.186,2.951)],'Gunmetal')
+    # The fixed shaft seats in the central bore, inside the rotating 12-sided
+    # nut. Flare the upper socket only above the swept envelope of that nut.
+    # Keep the spindle and carrier together when the radar head breaks free.
+    turned('Fixed spindle',[(.038,2.773),(.040,2.778),(.040,2.893),
+                            (.042,2.894),(.067,2.896),(.072,2.898),
+                            (.072,2.902),(.068,2.904),(.068,2.915),
+                            (.075,2.920),(.075,2.927)],'Gunmetal',40)
+    turned('Spindle seat',[(.070,2.904),(.071,2.905),(.071,2.909),
+                           (.070,2.910)],'Parker',40)
+    turned('Spindle seal',[(.073,2.916),(.076,2.918),(.077,2.922),
+                           (.076,2.924)],'Rubber',40)
+    turned('Array carrier',[(.075,2.922),(.086,2.923),(.106,2.929),
+                            (.159,2.940),(.185,2.945),(.186,2.951)],'Gunmetal')
     turned('Lower edge seal',[(.182,2.948),(.194,2.952),(.195,2.957)],'Rubber')
     # Low lenticular cap. Edge, seam and drain recesses break up the surface;
     # neither glass nor a rotating antenna is exposed.

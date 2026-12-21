@@ -66,6 +66,17 @@ namespace AH16N {
             Root=clone?UnityEngine.Object.Instantiate(prefab,parent,false):prefab;
             Root.name="Owl passenger";
             seal=Root.Find("LB_NeckSeal");tube=Root.Find("LB_TubeKit");
+            // Keep the fabric matte under deck floodlights. This override stays
+            // local to the neck gaiter, separate from the game uniform and seats.
+            if(seal){
+                seal.localScale=new V(.936f,1.025f,.946f);
+                var woven=new MaterialPropertyBlock();
+                woven.SetColor("_BaseColor",new Color(.103f,.111f,.096f,1f));
+                woven.SetFloat("_Smoothness",.095f);
+                woven.SetFloat("_Metallic",0f);
+                woven.SetColor("_EmissionColor",Color.black);
+                foreach(var cloth in seal.GetComponentsInChildren<MeshRenderer>(true))cloth.SetPropertyBlock(woven);
+            }
             for(int i=0;i<16;i++)bones[i]=Root.GetChild(i);
             shader=Root.Find("Uniform").GetComponent<MeshRenderer>().sharedMaterial;
             preview=Root.GetComponent<SkinnedMeshRenderer>();

@@ -51,6 +51,10 @@ def export_game():
             coord=tuple(uv.data[i].uv) if uv else (0.,0.)
             loops.append(vadd(group,tuple(v[loop.vertex_index])+tuple(n)+coord))
         keep=(max(o.dimensions)>.143 and not o.name.startswith(('Skin joint','Louvre','Lashing','Station cable','Tailcone station','Aerial lead','Draw bead','Recessed','Gasket','Headset','Fastener','Panel line','Lead','Door hinge','Cockpit')) and m not in ('Ink','DeckInk')) or bladePart or g=='TailRotor' or m in ('Acrylic','Ink') and max(o.dimensions)>.32
+        # A small part may bridge two large silhouettes. A diameter cutoff on
+        # the fixed radar support left the cap hanging in midair at distance.
+        if key=='Radome' and o.name.split('.')[0] in ('Fixed spindle','Spindle seat','Spindle seal','Array carrier'):
+            keep=True
         if key=='TubeKit':
             keep=o.name.split('.')[0] in ('Fibre case','Tail stripe','Overmould','Cover','Cheek pad','Grip moulding','Optical group','Receiver','Sight shoe','Receiver lens')
         for tri in me.loop_triangles:
