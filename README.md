@@ -1,10 +1,16 @@
 # AH-16N Little Owl
 
-A $15 million scout and transport helicopter for **Nuclear Option**. Fly with twin 7.62 mm rotary guns and four store stations, carry two supply pods, or deploy an eight-person squad on foot or by fast rope.
+A $15 million scout and transport helicopter for **Nuclear Option**. Choose 7.62 mm or GAU-19 rotary guns alongside four store stations, carry two supply pods, or deploy an eight-person squad on foot or by fast rope.
 
-[**Download v1.0.4 for Windows**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.4/AH-16N-Little-Owl-v1.0.4.zip) · [Releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
+[**Download v1.0.5 for Windows**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.5/AH-16N-Little-Owl-v1.0.5.zip) · [Releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
 
-## What's new in v1.0.4
+## What's new in v1.0.5
+
+Under **Left inboard** or **Right inboard**, choose **GAU-19 12.7 mm (400 rounds)**. Fit one or both. The 7.62 mm guns remain the default with 800 rounds each. A loaded GAU-19 adds about 55 kg per side, so check takeoff weight with a full missile load.
+
+After liftoff, switch to **FLIGHT** with the gear control. **Fire Guns** fires both inboard guns even with rockets or missiles selected. The new three-barrel guns have their own side-view icon, red tracers, muzzle flash and a visible spin-down.
+
+## Cockpit and transport fixes in v1.0.4
 
 - The pilot's view is 21 cm higher, level with the helmet. Both main displays sit in one instrument panel, in view at the standard 16:9 zoom. See the [pilot notes](Guides/Pilot%20notes.txt) to adjust the viewpoint.
 - Land and wait for **ON FOOT**, then press **Fire** with the squad selected. The troops step off the benches and move into position. In a steady hover, **READY** still means a fast-rope insertion.
@@ -34,7 +40,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract **AH-16N-Little-Owl-v1.0.4.zip** into the game folder and merge the `BepInEx` folders. On the Releases page, choose the named aircraft ZIP. GitHub’s *Source code* downloads are for developers.
+4. With the game closed, extract **AH-16N-Little-Owl-v1.0.5.zip** into the game folder and merge the `BepInEx` folders. On the Releases page, choose the named aircraft ZIP. GitHub’s *Source code* downloads are for developers.
 
 Keep the two aircraft files together.
 
@@ -44,7 +50,7 @@ BepInEx/
   plugins/
     Blueprinter_2.2.1.dll
     Little Owl/
-      AH-16N Little Owl_1.0.4.nobp
+      AH-16N Little Owl_1.0.5.nobp
       LittleOwl.dll
 ```
 

@@ -141,9 +141,10 @@ public static partial class LB {
             }
         }
     }
-    static void Load(Edit e,string path,WeaponMount one,WeaponMount two,UnitDefinition left=null,UnitDefinition right=null,bool guns=true,WeaponMount extraL=null,WeaponMount extraR=null,bool transport=false){
+    static void Load(Edit e,string path,WeaponMount one,WeaponMount two,UnitDefinition left=null,UnitDefinition right=null,bool guns=true,WeaponMount extraL=null,WeaponMount extraR=null,bool transport=false,bool gau=false){
         var p=path+"._mounts";
-        var equipment=new[]{one,two,guns?scout[0]:null,guns?scout[1]:null,extraL,extraR,transport?squad:null};
+        var pair=gau?heavy:scout;
+        var equipment=new[]{one,two,guns?pair[0]:null,guns?pair[1]:null,extraL,extraR,transport?squad:null};
         e.N(p,equipment.Length);
         for(int j=0;j<equipment.Length;j++){
             var q=p+"["+j+"]";
@@ -198,14 +199,14 @@ public static partial class LB {
             var presets=new[]{("Light scout",(WeaponMount)null,(WeaponMount)null),("Armed reconnaissance",Ref<WeaponMount>("AGM_scanner1_double_compact"),rocket),
                 ("Light assault",rocket,rocket),("Anti-armor",atgm,atgm),("Resupply",unitCargo,unitCargo),("Rocket salvo",rocket,rocket),("Clean",null,null),
                 ("Escort",rocket,rocket),("Heavy assault",atgm,atgm),("Armed delivery",unitCargo,unitCargo),
-                ("Strike",agm4,agm4),("Transport",null,null)};
+                ("Strike",agm4,agm4),("Transport",null,null),("Heavy scout",null,null)};
             s.N("StandardLoadouts",presets.Length);
             for(int i=0;i<presets.Length;i++){
                 var path="StandardLoadouts["+i+"]";var a=presets[i];
                 s.Vals(path+".Name",a.Item1,path+".disabled",false,path+".FuelRatio",.71f);
                 bool delivery=i==4||i==9;
                 WeaponMount aux=i==7?Ref<WeaponMount>("IRMS1_double"):i==5||i==8||i==9?rocket:i==10?Ref<WeaponMount>("AGM1_double_compact"):null;
-                Load(s,path+".loadout",a.Item2,a.Item3,delivery?smallFuel:null,delivery?smallAmmo:null,i!=4&&i!=6&&i!=11,aux,aux,i==11);
+                Load(s,path+".loadout",a.Item2,a.Item3,delivery?smallFuel:null,delivery?smallAmmo:null,i!=4&&i!=6&&i!=11,aux,aux,i==11,i==12);
             }
         }
         var index=OpReferenceIndex.Load();var op=ScriptableObject.CreateInstance<OpAddAircraftToHangars>();
@@ -261,7 +262,13 @@ public static partial class LB {
         Assert(groups.Length==7&&groups.All(h=>h.hardpoints.Count==1&&h.hardpoints[0].part&&h.hardpoints[0].transform),"six weapon positions plus crew fit");
         Assert(groups.Select(h=>h.hardpoints[0].HardpointIndex).Distinct().Count()==7,"station index collision");
         Assert(groups[4].weaponOptions.Count==5&&groups[5].weaponOptions.Count==5,"optional rail stores");
-        Assert(groups.All(h=>!h.weaponOptions.Contains(machinegun)),"inboard six-barrel guns only");
+        Assert(groups.All(h=>!h.weaponOptions.Contains(machinegun)),"no external machine gun pods");
+        for(int side=0;side<2;side++){
+            var group=groups[side+2];
+            Assert(group.weaponOptions.SequenceEqual(new WeaponMount[]{null,scout[side],heavy[side]}),"inboard selector order");
+            Assert(heavy[side].mass<=group.massLimit&&heavy[side].ammo==heavyBelt&&heavy[side].info!=scout[side].info,"rotary load");
+            Assert(groups.Count(h=>h.weaponOptions.Contains(heavy[side]))==1&&group.precludingHardpointSets.Contains(6),"rotary station isolation");
+        }
         Assert(groups[6].weaponOptions[1]==squad&&squad.ammo==8&&guard&&guard.unitPrefab,"eight-person transport");
         foreach(var h in groups.Skip(4).Take(2))Assert(!h.weaponOptions.Any(t=>t&&t.info&&t.info.missile&&t.ammo>2&&t!=rocket),"maximum of two guided missiles on tip");
         Assert(smallFuel.unitPrefab&&smallAmmo.unitPrefab,"supplies");

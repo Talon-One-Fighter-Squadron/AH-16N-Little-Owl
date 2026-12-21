@@ -13,7 +13,7 @@ Choose LAND for the downward video and skid brackets while airborne.
 The camera closes on contact. Flying low in FLIGHT leaves the
 forward page alone.
 
-Turning and landing in v1.0.4
+Turning and landing
 
 In Free Flight, practise over a clear area before trying a tight pad.
 The heavier rotor carries speed through the first part of the turn.
@@ -49,8 +49,17 @@ contacts. You can also use the game's night vision.
 
 Loadout
 
-Light scout carries the two inboard rotary guns. Each 7.62 has 800
-rounds. The outboard stations remain available. Each main station
+Choose a gun separately under Left inboard and Right inboard.
+The default 7.62 mm gun has 800 rounds. Each GAU-19 has 400 rounds
+of 12.7 mm ammunition with red tracers. You can mix the two types.
+A loaded GAU-19 weighs 96 kg, about 55 kg more than the 7.62.
+
+Lift off and switch to FLIGHT with the gear control to arm the guns.
+Use Fire Guns to fire both, even with another weapon selected.
+Use Fire to fire the selected weapon. The right display shows
+rounds remaining for each side. Check the weight before takeoff.
+
+The four outboard stations remain available. Each main station
 takes up to four AGM-48s. The slim end rail accepts a pair. Strike
 uses both for a maximum of twelve missiles across the aircraft.
 The extra equipment adds weight. Check fuel and takeoff mass.

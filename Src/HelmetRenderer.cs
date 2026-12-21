@@ -44,7 +44,7 @@ namespace AH16N {
                     if(!r||(!(r is MeshRenderer)&&!(r is SkinnedMeshRenderer))||r==visorScreen||r==mountGlass||!seen.Add(r))continue;
                     int layer=r.gameObject.layer;
                     if(layer!=0&&layer!=3&&layer!=14&&layer!=15)continue;
-                    if(r.name=="Sight interface")continue;
+                    if(r.name=="Sight interface"||r.name=="LB_GauFlash")continue;
                     var owner=r.GetComponentInParent<UnitPart>();
                     if(!owner||owner.parentUnit!=a)continue;
                     bodyItems.Add(new Cover{item=r,parent=owner});

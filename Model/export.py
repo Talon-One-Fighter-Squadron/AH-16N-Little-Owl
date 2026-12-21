@@ -57,6 +57,13 @@ def export_game():
             keep=True
         if key=='TubeKit':
             keep=o.name.split('.')[0] in ('Fibre case','Tail stripe','Overmould','Cover','Cheek pad','Grip moulding','Optical group','Receiver','Sight shoe','Receiver lens')
+        if key.startswith(('Gau19','GauSpin')):
+            # Parts smaller than the normal cutoff still bridge the shoe,
+            # the bearing and the open bell at exterior-camera distances.
+            keep=o.name.split('.')[0] in ('GA shoe','GA hanger','GA saddle','GA drive','GA bearing',
+                   'GA flange','GA fairing','GA brace','GA motor','GA end bell','GA socket','GA link case',
+                   'GA spindle','GA trunnion','GA shoulder','GA barrel','GA oxide','GA triangular carrier',
+                   'GA vented bell','GA crown','GA bore')
         for tri in me.loop_triangles:
             i,j,k=tri.loops
             addtri(group,m,loops[i],loops[k],loops[j],keep)
@@ -107,6 +114,8 @@ def export_game():
     (out/'pivots.json').write_text(json.dumps(pivots,indent=1))
 if '--export' in args:export_game()
 for k,v in COL.items():
+    if k=='GauFlash':v.hide_viewport=True
+    if k.startswith(('Gau19','GauSpin','Scout','Cluster')):v.hide_viewport=v.hide_render
     if k.startswith("Cargo"):v.hide_viewport='--pods' not in args
     if k.startswith(("Hanger","Supply")):v.hide_viewport=True
     if k.startswith("Tip"):v.hide_viewport='--tips' not in args

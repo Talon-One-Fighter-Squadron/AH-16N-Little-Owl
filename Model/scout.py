@@ -87,7 +87,6 @@ def make_scout(s):
         d=V((cos(pi*j/3),0,sin(pi*j/3)))
         rivet(V((x,-.850,z))+d*.026,(0,-1,0),.0034,'Titanium')
     for key in ('Scout'+L,'Cluster'+L):
-        COL[key].hide_render='--clean' in args
-        COL[key].hide_viewport='--clean' in args and '--export' not in args
+        COL[key].hide_render='--clean' in args or '--gau19' in args
 for s in (-1,1):make_scout(s)
 part('Cabin')

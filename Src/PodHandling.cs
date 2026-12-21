@@ -126,7 +126,9 @@ namespace AH16N {
             var mount=__instance.mount.WeaponMount;
             var go=__instance.GetSpawnedPrefab();
             if(!go||!mount)return;
-            if(mount.jsonKey=="IRMS1_double"){
+            if(mount.jsonKey=="LB_GAU19_L"||mount.jsonKey=="LB_GAU19_R"){
+                GauDrive.Attach(go,mount.jsonKey=="LB_GAU19_L");
+            }else if(mount.jsonKey=="IRMS1_double"){
                 var offset=go.transform.localPosition;offset.y=-.101f;
                 go.transform.localPosition=offset;
             }else if(mount.jsonKey=="RocketPod1_single"){

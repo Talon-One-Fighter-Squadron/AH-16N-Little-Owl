@@ -11,7 +11,7 @@ using V=UnityEngine.Vector3;
 using Q=UnityEngine.Quaternion;
 
 public static partial class LB {
-    const string mod="KestrelLittleOwl", key="AH16N_LittleOwl", title="AH-16N Little Owl", version="1.0.4";
+    const string mod="KestrelLittleOwl", key="AH16N_LittleOwl", title="AH-16N Little Owl", version="1.0.5";
     const string folder="Assets/Blueprinter/Mods/"+mod+"/", stock="Assets/Blueprinter/_donotship/";
     static string files;
     static T Put<T>(T item,string subfolder,string name,string ext="asset") where T:Obj {

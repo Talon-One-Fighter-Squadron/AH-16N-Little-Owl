@@ -1,6 +1,6 @@
-"""M134 side elevation for a colour-tinted, 2:1 weapon selector.
-Original paths. Visual study of the Dillon Aero gallery and the broadside
-photo cited in SOURCES. The fixed installation omits the rear hand grips."""
+"""Original 2:1 side elevations for the tintable in-game gun selector.
+Both use the same line weights and point left. The three-barrel cluster
+is clocked to show three individual tubes at HUD scale."""
 from PIL import Image, ImageDraw
 from pathlib import Path
 from math import sin,cos,pi
@@ -88,3 +88,65 @@ draw()
 out=Image.new('RGBA',(512,256),'white')
 out.putalpha(mask.resize(out.size,Image.Resampling.LANCZOS))
 out.save(target)
+
+def gau19():
+    # Exposed tubes and the flared, slotted triangular bell.
+    for i,y in enumerate((110,130,150)):
+        plate([(47,y-5),(302,y-6),(306,y+6),(47,y+5)],2.15,14)
+        plate([(55,y-6),(66,y-6),(71,y-5),(71,y+5),(66,y+6),(55,y+6)],1.45,8)
+        plate([(295,y-6),(301,y-9),(333,y-9),(333,y+9),(301,y+9),(295,y+6)],1.6,8)
+        line([(302,y-8),(302,y+8)],1.5,226)
+    plate([(6,100),(9,97),(51,101),(56,105),(58,109),(58,152),(54,158),
+           (9,163),(6,161)],3.2,24)
+    line([(11,98),(11,162)],1.65)
+    line([(53,104),(53,157)],1.4)
+    plate([(17,127),(45,126),(46,134),(17,133)],1.65,0)
+    line([(16,108),(47,110)],1.4,190)
+    line([(15,152),(47,150)],1.4,190)
+    # Drum, axial bearing, rear coupling.
+    plate([(321,105),(325,102),(336,102),(340,96),(353,96),(358,93),(388,93),
+           (392,96),(454,96),(460,99),(479,99),(487,105),(495,105),(495,113),
+           (505,113),(505,147),(495,147),(495,154),(471,160),(426,158),
+           (417,163),(356,163),(354,166),(338,166),(335,159),(325,159),(321,155)],2.7,17)
+    for x in (335,340,347,355,367,391,451,462,481,494):
+        line([(x,104),(x,154)],1.9 if x in (340,355,494) else 1.25)
+    for y in (109,120,139,151):oval(342,y,2,2,1.45)
+    for y in (112,123,146):
+        case(372,y,440,y+3,1.45)
+    # Bracket, top shield and feed returning under the bench.
+    plate([(387,89),(388,67),(396,62),(460,62),(454,76),(433,96),(398,98)],2.4,25)
+    case(372,56,469,64,2.15,19)
+    plate([(398,69),(444,69),(430,85),(403,85)],1.6,4)
+    oval(414,86,8,8,2.1)
+    oval(414,86,3.5,3.5,1.7)
+    plate([(307,106),(309,92),(328,84),(359,75),(384,77),(394,82),(394,98),
+           (377,94),(354,94),(330,99),(316,105)],2.65,25)
+    line([(311,95),(328,89),(358,81),(379,81),(390,84)],1.8,214)
+    line([(315,91),(314,104)],1.6)
+    for x,y in ((336,92),(365,87),(386,90)):oval(x,y,2.2,2.2,1.45)
+    plate([(450,112),(450,99),(459,78),(467,74),(483,80),(490,88),(478,118)],2.4,19)
+    for k in range(6):
+        line([(461-k*2,80+k*5),(486-k*2,87+k*5)],1.55)
+    # Link exit and cylindrical external drive.
+    plate([(377,149),(428,152),(411,193),(372,184)],2.45,20)
+    plate([(373,178),(416,187),(414,195),(370,186)],1.8,9)
+    line([(429,136),(445,130),(479,131),(491,140),(490,151),(476,158)],3.1)
+    plate([(357,150),(362,145),(366,141),(376,128),(395,129),(404,139),
+           (456,139),(468,144),(472,151),(471,162),(462,169),(375,169),
+           (370,166),(363,161),(357,160)],2.45,8)
+    for x in (364,372,387,426,432,456,464):
+        line([(x,143 if x>366 else 147),(x,166 if x>366 else 161)],1.8)
+    line([(395,145),(422,145)],1.55,213)
+    line([(395,164),(422,164)],1.45,178)
+    oval(383,138,3.4,3.4,1.55)
+    plate([(431,106),(463,106),(469,111),(469,135),(434,135),(430,132)],2.15,20)
+    case(436,113,461,127,1.55)
+    for y in (117,122):line([(440,y),(457,y)],1.5)
+    line([(430,118),(410,115),(401,108),(401,98)],2.55)
+
+mask=Image.new('L',(512*scale,256*scale))
+pen=ImageDraw.Draw(mask)
+gau19()
+out=Image.new('RGBA',(512,256),'white')
+out.putalpha(mask.resize(out.size,Image.Resampling.LANCZOS))
+out.save(target.with_name('Gau19.png'))

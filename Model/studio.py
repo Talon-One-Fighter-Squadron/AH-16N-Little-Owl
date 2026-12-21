@@ -55,6 +55,11 @@ views['tailbreak']=((1.48,1.58,2.19),(.03,2.721,1.789),65)
 views['strut']=((2.51,-2.18,.064),(0,-.418,.767),42)
 views['elevation']=((3.7,-.352,.658),(.932,-.352,.658),82)
 views['rotary']=((1.811,-1.546,.741),(.934,-.325,.676),58)
+views['gau19']=((1.791,-2.489,.871),(.787,-.554,.63),58)
+views['gau19side']=((3.79,-.51,.609),(.785,-.506,.646),68)
+views['gau19nose']=((1.102,-2.075,.664),(.784,-1.082,.626),93)
+views['gau19fit']=((3.16,-4.82,1.61),(0,-.362,1.102),54)
+views['gau19drive']=((1.786,-.622,.525),(.785,-.157,.633),57)
 views['bellyEye']=((.058,-.143,-.24),(0,-.155,.477),59)
 views['cassette']=((1.385,1.901,-.023),(.479,1.223,.775),77)
 views['podBay']=((2.77,3.166,-.03),(.351,1.241,.963),62)
@@ -117,7 +122,7 @@ if '--save' in args:bpy.ops.wm.save_as_mainfile(filepath=str(WR/'LittleOwl.blend
 for n in arg('--views','hero').split(','):
     hidden={'turbine':('CoverL',),'carry':('Cowl','CoverL','Saddle','Boom','Fin','TailDrive','TailRotor','Tailplane1','Tailplane-1','Heel'),'tailbreak':('Saddle','Cowl','CoverL'),'strut':('Keel','BowL','PostL','ScoutL','ClusterL','PylonL','SkidL')}.get(n,())
     for k in ('Keel','BowL','PostL','ScoutL','ClusterL','PylonL','SkidL','Cowl','CoverL','Saddle','Boom','Fin','TailDrive','TailRotor','Tailplane1','Tailplane-1','Heel'):
-        COL[k].hide_render=k in hidden or (k in ('ScoutL','ClusterL') and '--clean' in args)
+        COL[k].hide_render=k in hidden or (k in ('ScoutL','ClusterL') and ('--clean' in args or '--gau19' in args))
     if '--squad' in args:
         for k in ('ScoutL','ClusterL','PylonL'):COL[k].hide_render=True
     if n=='none':break

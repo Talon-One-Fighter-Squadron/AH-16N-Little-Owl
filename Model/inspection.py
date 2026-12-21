@@ -133,30 +133,34 @@ def inspect_mechanisms():
         shoe=sorted([(round(sum(p.y for p in shapes[k][0])/len(shapes[k][0]),5),round(min(p.z for p in shapes[k][0]),6)) for k in names(g) if k.startswith('Wear strip')])
         report[g]={'contact_positions_y_z':shoe,'max_flat_section_error':h,'track_deviation':max(abs(abs(pt.x)-.924) for pt in centres),'forward_toe_rise':centres[0].z-.048}
         pose('inboard mount '+s,'Scout'+s+' Cluster'+s,[(0,Matrix.Identity(4))],('Outer plank',),vs=names('Skid'+s+' Pylon'+s+' Cabin Nose Engine'))
+        heavy='Gau19'+s+' GauSpin'+s
+        pose('GA mount '+s,heavy,[(r,Matrix.Translation((0,r,0))) for r in (0,.006)],('Outer plank',),vs=names('Skid'+s+' Pylon'+s+' Cabin Nose Engine Cargo'+s+' Shoe'+s))
+        pose('GA rotation '+s,'GauSpin'+s,[(j,rotation('GauSpin'+s,(0,j,0))) for j in range(0,121,2)],
+             ('GA bearing',),vs=names('Gau19'+s+' Skid'+s+' Pylon'+s+' Cabin Nose Engine Cargo'+s+' Shoe'+s))
         pose('cargo shell '+s,'Cargo'+s,[(0,Matrix.Identity(4))],vs=names('Skid'+s+' Pylon'+s+' Cabin Nose Engine'))
         sign=1 if s=='L' else -1
         for kit in ('Cargo','HangerRocket','HangerIR'):
             if kit!='Cargo':
                 dx={'HangerRocket':SOCKET_IN,'HangerIR':1.264}[kit]-1.432
-                pose('fitted '+kit+' '+s,kit+s,[(0,Matrix.Translation((sign*dx,0,0)))],vs=names('Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine Pylon'+s))
+                pose('fitted '+kit+' '+s,kit+s,[(0,Matrix.Translation((sign*dx,0,0)))],vs=names(heavy+' Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine Pylon'+s))
             pose('gun to '+kit+' '+s,'Scout'+s+' Cluster'+s,[(0,Matrix.Identity(4))],vs=names(kit+s+' Skid'+s+' Cabin Nose Engine'))
         for key in ('HangerTwin','HangerTriple','HangerQuad','HangerIR','HangerRocket'):
             kit=key+s
             pivot=V((sign*1.432,-.052,.879))
             flip=Matrix.Translation(pivot)@Matrix.Rotation(pi,4,'Y')@Matrix.Translation(-pivot)
-            pose('short rail '+kit,kit,[(0,Matrix.Identity(4)),(180,flip)],vs=names('Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine Pylon'+s))
+            pose('short rail '+kit,kit,[(0,Matrix.Identity(4)),(180,flip)],vs=names(heavy+' Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine Pylon'+s))
             pose('upper carrier '+kit,kit,[(180,flip)],vs=names('Cargo'+s+' CargoDoor'+s))
         for key in ('HangerTwin','HangerTriple','HangerQuad'):
             off=Matrix.Translation((sign*(1.195-1.432),0,0))
-            pose('strike '+key+s,key+s,[(0,off)],vs=names('Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine Pylon'+s))
+            pose('strike '+key+s,key+s,[(0,off)],vs=names(heavy+' Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine Pylon'+s))
         for key in ('HangerTwin','HangerIR','HangerRocket'):
             tip=Matrix.Translation((sign*TIP_FACE,-.052,PLANK_AXIS))@Matrix.Rotation(-sign*pi/2,4,'Y')@Matrix.Translation((-sign*1.432,.052,-SHOE_Z))
-            pose('vertical '+key+s,key+s,[(90,tip)],vs=names('Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine Pylon'+s))
+            pose('vertical '+key+s,key+s,[(90,tip)],vs=names(heavy+' Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine Pylon'+s))
         pose('cluster spin '+s,'Cluster'+s,[(j,rotation('Cluster'+s,(0,j,0))) for j in range(0,61,2)],('Bearing shell','Gear case'),vs=names('Scout'+s+' Skid'+s+' Cabin Nose Engine Cargo'+s))
         door='CargoDoor'+s
         pose('door '+s,door,[(j,rotation(door,(0,-sign*j,0))) for j in range(0,109,2)],('Door hinge plate',),('Door barrel','Door knuckle'),vs=names('Cargo'+s+' Pylon'+s+' Skid'+s))
         extension=Matrix.Translation((0,0,SHOE_Z-.738))
-        nearby=names('Pylon'+s+' Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine')
+        nearby=names(heavy+' Pylon'+s+' Scout'+s+' Cluster'+s+' Skid'+s+' Cabin Nose Engine')
         pose('lower bin '+s,'Cargo'+s,[(0,extension)],vs=nearby)
         pose('carrier hatch '+s,door,[(j,extension@rotation(door,(0,-sign*j,0))) for j in range(0,109,2)],vs=nearby)
         for tag in ('SupplyAmmo','SupplyFuel'):

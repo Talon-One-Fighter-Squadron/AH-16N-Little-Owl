@@ -165,4 +165,4 @@ def load(s):
     f=D/(s+'.py')
     if f.exists():exec(compile(f.read_text(encoding='utf8'),str(f),'exec'),globals())
 part('Cabin')
-for module in ('textures','body','hardware','tips','carrier','flightdeck','details','cargo','scout','livery','frames','sensors','dispensers','radome','benches','gaiter','shoulder','coating','inspection','trooper','hulls','export','rig','passengers','studio'):load(module)
+for module in ('textures','body','hardware','tips','carrier','flightdeck','details','cargo','scout','gau19','livery','frames','sensors','dispensers','radome','benches','gaiter','shoulder','coating','inspection','trooper','hulls','export','rig','passengers','studio'):load(module)

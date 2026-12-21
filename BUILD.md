@@ -37,6 +37,8 @@ Skip this step to use the supplied geometry. To regenerate the editable scene, u
 
 Open `LittleOwl.blend` and play frames 1–961 at 60 fps. The scene previews startup, rotors and controls. Optional stores are in the Outliner. The plugin drives the in-game displays and squad animations. The included maps work as supplied. Some optional artwork generators use Pillow, NumPy and Windows fonts.
 
+To preview the heavy guns, pass `--gau19` after Blender's `--` separator when running `Model/build.py`. The views `gau19`, `gau19side`, `gau19fit` and `gau19nose` show the installation. Both gun sets are included in the normal export. Run `python Model/rotary_icon.py` with Pillow to regenerate the two transparent side profiles.
+
 ### 3. Aircraft blueprint
 
 Use a dedicated [Blueprinter Editor](https://github.com/nikkorap/NOBlueprinter-Editor) project for Nuclear Option 0.35. Complete the [editor setup](https://github.com/nikkorap/NOBlueprinter-Editor/blob/main/GUIDE.md) using your own game installation. The editor project must have its game assemblies and reference placeholders prepared. Close Unity before running the batch build.
@@ -45,7 +47,7 @@ Use a dedicated [Blueprinter Editor](https://github.com/nikkorap/NOBlueprinter-E
 .\Build-Blueprint.ps1 -ProjectPath 'D:\Owl\Editor' -EditorPath 'D:\Unity\6000.3.28f1\Editor\Unity.exe'
 ```
 
-The builder installs its editor scripts under `Assets\Editor\LittleOwl`, writes the mod under `Assets\Blueprinter\Mods\KestrelLittleOwl` and produces `Mods\AH-16N Little Owl_1.0.4.nobp`. Use a separate project for each mod and version. For diagnostics see `Blueprint.log`.
+The builder installs its editor scripts under `Assets\Editor\LittleOwl`, writes the mod under `Assets\Blueprinter\Mods\KestrelLittleOwl` and produces `Mods\AH-16N Little Owl_1.0.5.nobp`. Use a separate project for each mod and version. For diagnostics see `Blueprint.log`.
 
 ### 4. Local install
 

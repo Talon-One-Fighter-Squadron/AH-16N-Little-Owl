@@ -28,6 +28,7 @@ namespace AH16N {
                 case "AGM1_double_compact":case "AGM1_triple":case "AGM1_quad":case "info_AGM1":return "AGM-48";
                 case "AGM_scanner1_double_compact":case "info_AGM_scanner1":return "RECON";
                 case "LB_Rotary_L":case "LB_Rotary_R":case "LB_RotaryInfo":return "7.62";
+                case "LB_GAU19_L":case "LB_GAU19_R":case "LB_GAU19Info":return "GAU-19";
                 case "UnitCargo":return "CARGO";
                 case "AH16N_Squad":case "AH16N_TeamInfo":return "SQUAD";
                 default:return "STORES";
@@ -95,6 +96,7 @@ namespace AH16N {
                 case "IRM-S1":return "IRM";
                 case "AGM-48":return "AGM";
                 case "AT-145":return "ATGM";
+                case "GAU-19":return "GAU19";
                 case "RECON":return "EYE";
                 case "EMPTY":return "MT";
                 case "CLEAN":return "-";
