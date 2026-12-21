@@ -20,7 +20,7 @@ namespace AH16N {
             tube.localScale=new V(s,1,1);
             Q back=poseR[1];
             V centre=poseP[1];
-            float seated=1-Blend(m.hang);
+            float seated=1-Blend(m.dismount?m.release:m.hang);
             float amount=Blend((m.draw-.19f)/.79f);
             float rock=Sin(m.walk*PI*2)*m.run;
             float forward=.027f*rock-.026f*m.kneel;

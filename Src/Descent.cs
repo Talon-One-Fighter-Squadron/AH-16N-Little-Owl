@@ -47,19 +47,25 @@ namespace AH16N {
         static readonly FieldInfo load=AccessTools.Field(typeof(MountedTroops),"mass");
         static readonly int[] seats={1,4,2,5,0,3,7,6};
         static readonly float[] arcs={-25,-69,-112,-156};
+        // A passenger always takes the same sector, including after a
+        // partial dismount followed by a fast-rope at the same spot.
+        static readonly int[] sectors={0,1,3,1,2,3,0,2};
         static readonly MethodInfo refresh=AccessTools.Method(typeof(WeaponStation),"AccountAmmo");
         static readonly MethodInfo notify=AccessTools.Method(typeof(WeaponStation),"Updated");
         class Trip {
-            internal int index,line,wave;
-            internal float start,step,span,depth,drop;
-            internal V ground;
+            internal int index,line;
+            internal float start,step,span,drop;
+            internal float clock,airborneAt;
+            internal GlobalPosition foot,departure;
+            internal Q leaveTurn;
+            internal bool committed;
             internal GlobalPosition destination;
             internal Q facing;
             internal bool failed;
         }
         Trip[] trips;
-        float castAt,stopAt,excess,lockout;
-        bool cut;
+        float stopAt,excess,lockout;
+        bool cut,landedDuringDrop;
         static float B(float x)=>Rider.Blend(x);
         public static bool Surface(V start,float length,out V floor)=>Support(start,length,out floor,out _);
         public static bool Support(V start,float length,out V floor,out V normal){
@@ -98,12 +104,15 @@ namespace AH16N {
             if(team.ammo==0)return "CLEAR";
             if(!BenchOK(0)||!BenchOK(1))return "KIT FAIL";
             excessHeight=0;
-            bool unsupported=false;
+            bool unsupported=false,nearSurface=false;
             for(int i=0;i<2;i++){
                 V anchor=lines[i].position;
                 bool clear=Support(anchor,Max(60,air.radarAlt+9f),out V floor,out _);
                 if(clear&&floor.y<WaterManager.GetPositionOnWater(floor).y+.08f)clear=false;
                 float distance=clear?anchor.y-floor.y:air.radarAlt+2;
+                // During the first contact frame, or on a bouncing skid,
+                // wait for the suspension before committing to either exit.
+                if(clear&&air.transform.position.y-floor.y<1.34f)nearSurface=true;
                 if(!clear)unsupported=true;
                 excessHeight=Max(excessHeight,distance-FastLine.Limit);
             }
@@ -111,14 +120,54 @@ namespace AH16N {
             if(unsupported)return "NO LZ";
             if(Abs(air.rb.linearVelocity.y)>1.45f||air.rb.linearVelocity.sqrMagnitude>5.76f)return "SLOW";
             if(air.transform.up.y<.98f||air.rb.angularVelocity.sqrMagnitude>.29f)return "LEVEL";
+            // LAND only changes the camera. The fixed runners decide the exit.
+            if(!deck)deck=air.GetComponent<FlightDeck>();
+            if(!deck)return "KIT FAIL";
+            if(deck.RailsDown!=0)return Parked()?"ON FOOT":"SETTLE";
+            if(nearSurface)return "SETTLE";
             return "READY";
         }
         void Deny(string reason){Status=reason;lockout=Time.time+1.75f;}
+        static bool FindPost(int index,V origin,V from,Q look,out V point){
+            point=from;
+            for(int j=0;j<12;j++){
+                var axis=look*Q.Euler(0,(j%3-1)*6,0)*V.forward;
+                float radius=j<3?4.76f:j<6?4.17f:j<9?5.29f:3.63f;
+                V spot=origin+axis*(radius+.32f*Sin(index*1.53f));
+                if(FreeLanding(from,spot,out point)&&Stable(point,look))return true;
+            }
+            return false;
+        }
+        bool PlanLines(V origin,Q heading,V[] floors,float max,out int count){
+            count=0;
+            float deploy=Sqrt(2*max/9.81f)+.11f;
+            for(int line=0;line<2;line++){
+                int wave=0;
+                for(int rank=0;rank<4;rank++){
+                    int index=seats[2*rank+line];
+                    if(riders[index]==null||!riders[index].Root)continue;
+                    var from=floors[line];
+                    float angle=(line==0?1:-1)*arcs[sectors[index]];
+                    var look=heading*Q.Euler(0,angle,0);
+                    if(!FindPost(index,origin,from,look,out var point))return false;
+                    float step=index>=6?1.87f:wave==0?.91f:1.22f;
+                    float depth=lines[line].position.y-from.y;
+                    float span=Max(.27f,(depth-1.76f)/5.27f+.328f);
+                    float gap=Max(1.54f,span*.5f+.46f);
+                    float begin=deploy-.42f+(line==1?.236f:0)+wave*gap;
+                    trips[index]=new Trip{index=index,line=line,start=begin,step=step,span=span,
+                        destination=point.ToGlobalPosition(),facing=look};
+                    wave++;count++;
+                }
+            }
+            return true;
+        }
         internal void Request(){
             if(active||!Active||air.disabled||Time.time<lockout||team.ammo<=0)return;
             PilotRequest();
             var reason=Condition();
-            if(reason!="READY"){Deny(reason);return;}
+            bool parked=reason=="ON FOOT";
+            if(!parked&&reason!="READY"){Deny(reason);return;}
             if(!Encyclopedia.Lookup.TryGetValue(GuardId,out var definition)||!definition.unitPrefab){Deny("KIT FAIL");return;}
             var floors=new V[2];
             float max=0;
@@ -132,41 +181,22 @@ namespace AH16N {
             V origin=(floors[0]+floors[1])*.5f;
             Q heading=Q.LookRotation(V.ProjectOnPlane(transform.forward,V.up),V.up);
             trips=new Trip[8];int count=0;
-            float deploy=Sqrt(2*max/9.81f)+.11f;
-            for(int line=0;line<2;line++){
-                int wave=0;
-                for(int rank=0;rank<4;rank++){
-                    int index=seats[2*rank+line];
-                    if(riders[index]==null||!riders[index].Root)continue;
-                    var from=floors[line];
-                    float angle=(line==0?1:-1)*arcs[rank==0?1:rank==1?2:rank==2?0:3];
-                    var look=heading*Q.Euler(0,angle,0);
-                    bool valid=false;V point=from;
-                    for(int j=0;j<12;j++){
-                        var axis=look*Q.Euler(0,(j%3-1)*6,0)*V.forward;
-                        float radius=j<3?4.76f:j<6?4.17f:j<9?5.29f:3.63f;
-                        V spot=origin+axis*(radius+.32f*Sin(index*1.53f));
-                        if(!FreeLanding(from,spot,out point)||!Stable(point,look))continue;
-                        valid=true;break;
-                    }
-                    if(!valid){Deny("NO LZ");return;}
-                    float step=index>=6?1.87f:wave==0?.91f:1.22f;
-                    float depth=lines[line].position.y-from.y;
-                    float span=Max(.27f,(depth-1.76f)/5.27f+.328f);
-                    float gap=Max(1.54f,span*.5f+.46f);
-                    float begin=deploy-.42f+(line==1?.236f:0)+wave*gap;
-                    trips[index]=new Trip{index=index,line=line,wave=wave,start=begin,step=step,span=span,depth=depth,ground=from,
-                        destination=point.ToGlobalPosition(),facing=look};
-                    wave++;count++;
-                }
-            }
+            if(parked){
+                if(!PlanWalk(origin,heading,out count)){Deny("NO LZ");return;}
+            }else if(!PlanLines(origin,heading,floors,max,out count)){Deny("NO LZ");return;}
             if(count==0)return;
             if((bool)passive.GetValue(team)){
                 air.ModifyCaptureStrength(-Convert.ToSingle(strength.GetValue(team)));passive.SetValue(team,false);
             }
-            group=new Perimeter();active=true;hauling=cut=false;
-            delivered=engaged=0;elapsed=castAt=stopAt=excess=0;
-            Status=max<2.9f?"EXIT":"LINES";
+            group=new Perimeter();active=true;hauling=cut=landedDuringDrop=false;
+            delivered=engaged=0;elapsed=stopAt=excess=0;
+            walking=parked;
+            if(walking){
+                Status="EXITING";
+                LittleOwl.Log.LogInfo("Ground dismount started, "+count+" seats");
+                return;
+            }
+            Status="LINES";
             var fabric=transform.Find("LB_MissionRack")?.GetComponent<MeshRenderer>()?.sharedMaterial;
             if(!fabric)fabric=riders[Array.FindIndex(trips,t=>t!=null)].Root.GetComponent<SkinnedMeshRenderer>().sharedMaterial;
             ropes=new FastLine[2];
@@ -334,12 +364,17 @@ namespace AH16N {
             if(!Touch(t,floor,turn))t.failed=true;
         }
         void Cycle(float dt){
-            if(!active||ropes==null)return;
+            if(!active)return;
             if(!air||air.disabled||!team||!air.rb||!lines[0]||!lines[1]){Finish();return;}
+            if(walking){WalkOff(dt);return;}
+            if(ropes==null){Finish();return;}
             bool safe=air.rb&&air.rb.linearVelocity.sqrMagnitude<12.96f&&Abs(air.rb.linearVelocity.y)<2.5f&&
                 air.radarAlt<FastLine.MaxLength&&transform.up.y>.954f&&BenchOK(0)&&BenchOK(1);
             if(!safe)excess+=dt;else excess=Max(0,excess-dt*2);
-            if(excess>.38f&&!hauling)cut=true;
+            // On touchdown, stop the queue. A rider already on a rope
+            // finishes the descent before either line is pulled back.
+            if(deck&&deck.Settled&&!hauling)landedDuringDrop=true;
+            if((excess>.38f||landedDuringDrop)&&!hauling)cut=true;
             elapsed+=dt;
             for(int j=0;j<2;j++){
                 var rope=ropes[j];
@@ -355,9 +390,17 @@ namespace AH16N {
                     if(!cut&&!trip.failed)waiting++;
                     continue;
                 }
-                if(phase[i]==0&&(!safe||ropes[trip.line].Paid<ropes[trip.line].Height-.38f)){
+                if(phase[i]==0&&(!safe||deck&&deck.RailsDown>0||ropes[trip.line].Paid<ropes[trip.line].Height-.38f)){
                     trip.start+=dt;waiting++;
                     continue;
+                }
+                if(landedDuringDrop&&phase[i]==1&&elapsed-trip.start<.5f*trip.step){
+                    // Reverse the approach while the passenger still has a seat.
+                    trip.start+=dt*2.25f;
+                    if(trip.start>=elapsed){
+                        phase[i]=0;person.Sit(i,transform,Time.time);person.Render();
+                        continue;
+                    }
                 }
                 Slide(trip,dt);
                 if(phase[i]<4)engaged++;
@@ -369,7 +412,7 @@ namespace AH16N {
             }else if(waiting+engaged==0){
                 hauling=true;group.Release();Status=cut||team.ammo>0?"RECOVER":"CLEAR";
                 LittleOwl.Log.LogInfo("Rappel clear. On ground "+group.placed+", falling "+group.falling+", remaining "+team.ammo);
-            }else Status=cut?"BREAK":engaged>0?"SLIDING":"LINES";
+            }else Status=landedDuringDrop?"RECOVER":cut?"BREAK":engaged>0?"SLIDING":"LINES";
         }
         void Finish(){
             if(active&&group!=null&&team&&riders!=null&&trips!=null){
@@ -379,7 +422,7 @@ namespace AH16N {
             }
             if(group!=null)group.Release();
             if(ropes!=null)foreach(var line in ropes)line?.Dispose();
-            ropes=null;active=hauling=false;lockout=Time.time+.66f;
+            ropes=null;active=hauling=walking=false;lockout=Time.time+.66f;
             Status=team&&team.ammo>0?"BOARD":"CLEAR";
             for(int i=0;i<8;i++)phase[i]=0;
         }

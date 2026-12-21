@@ -165,7 +165,8 @@ namespace AH16N {
             public float now,reach,hang,release,brake,landing,run,walk,kneel,patrol;
             public V hi,lo,boots,vertical,soleNormalL,soleNormalR;
             public float soleL,soleR,draw,shock;
-            public bool planted;
+            public bool planted,dismount;
+            public float stepOff;
             public V leftPlant,rightPlant;
             public Q leftRotation,rightRotation;
             public V offset;
@@ -191,6 +192,7 @@ namespace AH16N {
             pitch=Lerp(pitch,13,leanIn);
             pitch=Lerp(pitch,-12-7*m.brake+2*Sin(3*now+seed),hold);
             pitch=Lerp(pitch,6+10*m.run+16*m.landing+3*m.kneel,ready);
+            if(m.dismount)pitch+=12*Sin(PI*m.stepOff);
             float twist=Sin(stride)*m.run*6+m.kneel*(-11+4*Sin(.81f*now+seed));
             twist+=m.patrol*7.5f*Sin(now*.88f+seed)*Sin(.337f*now+seed);
             twist=Lerp(twist,-4f*Side(idx),m.draw);pitch+=m.draw*1.5f-2.24f*m.shock;
@@ -200,9 +202,10 @@ namespace AH16N {
             V basePos=Dir(1);
             Bone(0,V.zero,Q.identity);Bone(1,basePos,chest);
             V Upper(int i)=>basePos+chest*(Dir(i)-basePos);
-            float watch=Lerp(look[idx]+gaze,4*Sin(now*1.3f+seed),m.reach);
+            float scan=m.dismount?ready:m.reach;
+            float watch=Lerp(look[idx]+gaze,4*Sin(now*1.3f+seed),scan);
             watch=Lerp(watch,gaze*1.4f+4*Sin(now*.4f+seed),m.kneel);
-            Q head=Q.Euler(Lerp(5+1.3f*breath,21,m.reach)-16*m.release+4*m.landing,watch,1.5f*Sin(seed+now*.53f));
+            Q head=Q.Euler(Lerp(5+1.3f*breath,21,scan)-16*m.release+4*m.landing,watch,1.5f*Sin(seed+now*.53f));
             Q skull=chest*head;
             if(m.draw>.001f&&m.sight.sqrMagnitude>.25f)skull=Q.Slerp(skull,Q.LookRotation(m.sight,m.vertical)*Q.Euler(3,0,-Side(idx)*7),Blend(m.draw));
             Bone(2,Upper(2),skull);
@@ -249,12 +252,21 @@ namespace AH16N {
                 }
                 planted.y+=(j==0?m.soleL:m.soleR)*(1-swing);
                 planted=V.Lerp(planted,crouch,m.kneel);
-                foot=V.Lerp(foot,planted,ready);
+                // Swing the leading boot out first, then draw the other
+                // beneath the hips. Keep both hands on the rifle.
+                float extension=ready;
+                if(m.dismount&&m.stepOff<1){
+                    bool lead=(idx&1)==j;
+                    extension=Blend((m.stepOff-(lead?.20f:.34f))/(lead?.59f:.66f));
+                    float strideOut=Sin(PI*extension);
+                    planted+=new V(0,lead?.025f*strideOut:.092f*strideOut,(lead?.195f:.072f)*strideOut);
+                }
+                foot=V.Lerp(foot,planted,extension);
                 Q shoe=Q.Euler(32*swing*m.run,k*7,0);
                 if(down)shoe=Q.Slerp(shoe,Q.Euler(66,k*9,0),m.kneel);
                 V shoeUp=j==0?m.soleNormalL:m.soleNormalR;
                 if(shoeUp.sqrMagnitude>.5f)shoe=Q.Slerp(Q.identity,Q.FromToRotation(V.up,shoeUp),m.kneel)*shoe;
-                ankle=Q.Slerp(ankle,shoe,ready);
+                ankle=Q.Slerp(ankle,shoe,extension);
                 if(m.planted){foot=j==0?m.leftPlant:m.rightPlant;ankle=j==0?m.leftRotation:m.rightRotation;}
                 V pole=new V(k*(.13f+m.kneel*.09f),.12f,1);
                 if(down)pole=V.Lerp(pole,new V(k*.16f,-1,.63f),Blend(m.kneel));

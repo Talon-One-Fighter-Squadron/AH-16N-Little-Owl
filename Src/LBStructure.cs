@@ -155,7 +155,9 @@ public static partial class LB {
         using(var e=new Edit(ac)){
             e.N("canopies",0);e.N("cockpitRenderers",0);e.N("exteriorRenderers",0);e.N("groundEquipment",0);
             e.A("dopplerSounds",engine.GetComponent<AudioSource>(),mast.GetComponent<AudioSource>());
-            var eyes=At(cock,"AH-16N pilot eye",new V(-.283f,.397f,.555f));
+            // Neutral helmetCamPoint on the seated pilot. Keep the optical origin
+            // rigidly mounted to the cockpit, independent of pilot animations.
+            var eyes=At(cock,"AH-16N pilot eye",new V(-.314f,.608f,.560f));
             e.Vals("flightAssist",false,"cockpitViewPoint",eyes);
         }
     }

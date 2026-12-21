@@ -1,20 +1,25 @@
 using System;
 using BepInEx;
 using BepInEx.Logging;
+using BepInEx.Configuration;
 using HarmonyLib;
 using UnityEngine;
 using NuclearOption.PhysicalHUD;
 
 namespace AH16N {
-    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.3")]
+    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.4")]
     public sealed partial class LittleOwl:BaseUnityPlugin {
         const string Id="local.littleowl.flightdeck";
         public const string Key="AH16N_LittleOwl";
         internal static ManualLogSource Log;
+        internal static ConfigEntry<int> EyeOffset;
         Harmony patches;
         internal static bool IsBird(Aircraft a) => a && ((Unit)a).definition && ((Unit)a).definition.jsonKey==Key;
         void Awake(){
             Log=Logger;
+            EyeOffset=Config.Bind("Cockpit","EyeHeightOffsetCm",0,
+                new ConfigDescription("Little Owl seated eye height adjustment in cm. Zero aligns with the pilot's helmet. Positive raises the view. Applied on spawn.",
+                    new AcceptableValueRange<int>(-10,5)));
             patches=new Harmony(Id);
             Patch(typeof(Rewired.InputManager_Base),"Awake",nameof(Controls));
             Patch(typeof(Aircraft),"Awake",nameof(OnAirframe),true);

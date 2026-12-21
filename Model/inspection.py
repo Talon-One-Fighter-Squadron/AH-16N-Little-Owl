@@ -22,7 +22,7 @@ def inspect_mechanisms():
         if item.name.startswith(('Chin glazing','Windscreen.','Vent well','Nose avionics cover')):
             normals[item.name]=[round(sum(p.normal[k]*p.area for p in me.polygons)/sum(p.area for p in me.polygons),4) for k in range(3)]
         shapes[item.name]=(v,faces);surfaces[group].append(item.name)
-        if group in ('Nose','Cabin','Fin','Tailplane1','Tailplane-1','Boom','Engine','Radome','Mast','PylonL','PylonR','SkidL','SkidR','CargoL','CargoR') and not item.name.startswith(('Mark •','Flush fastener')):
+        if group in ('Nose','Cabin','Fin','Tailplane1','Tailplane-1','Boom','Engine','Radome','Mast','PylonL','PylonR','SkidL','SkidR','CargoL','CargoR') and not item.name.startswith(('Mark â€¢','Flush fastener')):
             stationary.append(item.name)
         obj.to_mesh_clear()
     def names(gs,exclude=()):
@@ -79,6 +79,31 @@ def inspect_mechanisms():
         print('TEST',name,len(rs),'poses',count,'hit',len(contacts),'pairs',list(contacts)[:4],flush=True)
         report['motion'][name]={'poses':len(rs),'collisions':count,'pairs':result}
     report={'motion':{},'normal_checks':normals,'distance_unit':'m','coordinate_basis':'X port, Y aft, Z up. Static deck z=0.'}
+    # Project the actual glass corners in a level, 16:9 view. Also ray
+    # test across each active region to catch shrouds crossing the sightline.
+    eye=V((.314,-.560,1.838))
+    deck=tuple(n for n in shapes if n.startswith(('Display case','Display carrier','Cooling rib','Instrument pedestal','Display fairing','Hood return','Equipment flange','Shield ledge','Soft edge')))
+    decktree,decknames=accel(deck)
+    hits=sorted(set((decknames[i],surface[j]) for i,j in decktree.overlap(tree)))
+    print('DECK_CONTACTS',hits,flush=True)
+    assert not hits, 'Panel intersects airframe'
+    report['cockpit']={}
+    for screen in ('PFD','Tactical'):
+        verts=shapes['Glass - '+screen][0]
+        centre=sum(verts,V())/len(verts)
+        h=math.tan(rad(49.875/2))
+        bounds=[];obstructions=set()
+        for v in verts:
+            ray=v-eye
+            bounds.append((.5-ray.x/(-ray.y*2*h*16/9),.5+ray.z/(-ray.y*2*h)))
+            for t in (.0,.25,.5,.75,1.):
+                d=centre.lerp(v,t)-eye
+                result=decktree.ray_cast(eye,d.normalized(),d.length-.001)
+                if result[2] is not None:obstructions.add(decknames[result[2]])
+        limits=[min(z) for z in zip(*bounds)]+[max(z) for z in zip(*bounds)]
+        print('EYE_LIMITS',screen,limits,obstructions,flush=True)
+        report['cockpit'][screen]=limits
+        assert not obstructions and min(limits)>.01 and max(limits)<.99, 'Screen obscured at nominal field of view'
     main=[((k,a),rotation('Head',(0,0,a))@rotation('Blade01',(k*sin(rad(11)),-k*cos(rad(11)),0))) for k in (-5,0,5) for a in range(0,360,3)]
     # Blade01 spun through all azimuths at both flap limits. All blades share its profile.
     pose('main rotor','Blade01',main,vs=stationary+list(names('TailRotor')))

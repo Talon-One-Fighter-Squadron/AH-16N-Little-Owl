@@ -123,7 +123,7 @@ public static partial class LB {
         BakeRider();guard=GroundTeam();
         var info=Obj.Instantiate(Ref<WeaponInfo>("Troopsx8_info"));
         info.weaponName="Infantry Squad";info.shortName="SQUAD";
-        info.description="Hover over clear ground and press Fire. Both 24 m ropes must reach. Eight troops form a perimeter. Four carry two anti-vehicle rounds each.";
+        info.description="Press Fire while parked to dismount on foot or in a steady hover to fast-rope. Both 24 m ropes must reach firm ground. Eight troops form a perimeter. Four carry two anti-vehicle rounds each.";
         info.weaponPrefab=null;
         info=Put(info,"Aircraft","AH16N_TeamInfo");
         var mount=Obj.Instantiate(Ref<WeaponMount>("Troopsx8_UtilityHelo1_F"));

@@ -2,16 +2,37 @@
 # Local X on the panel goes to the right as viewed from either seat.
 material('HoverPage',(14,19,24),.2,.18)
 stampmat('DialPrint','Dials')
-panel=Face((0,-1.179,1.345),9)
+panel=Face((0,-1.490,1.465),9)
 # The moulded shroud drops from the glare lip into the nose and widens towards the footwell.
-outline=[(-1.875,.994),(-1.875,1.217),(-1.82,1.328),(-1.697,1.431),(-1.505,1.533),(-1.378,1.566),(-1.218,1.575),(-1.141,1.096),(-1.058,1.094),(-1.044,.82),(-1.314,.772),(-1.596,.777),(-1.767,.893)]
+outline=[(-1.875,.994),(-1.875,1.217),(-1.815,1.388),(-1.731,1.522),(-1.644,1.636),(-1.576,1.684),(-1.529,1.695),(-1.452,1.216),(-1.197,1.102),(-1.058,1.094),(-1.044,.82),(-1.314,.772),(-1.596,.777),(-1.767,.893)]
 poly('Instrument pedestal',outline,0,0,.315,'Parker',.019)
-sidewall=[(-1.828,1.07),(-1.822,1.235),(-1.767,1.319),(-1.677,1.396),(-1.508,1.483),(-1.326,1.512),(-1.25,1.513),(-1.19,1.094),(-1.144,1.069),(-1.141,.866),(-1.566,.841)]
-panel.card('Equipment flange',0,-.006,.345,.459,-.002,.035,'Parker',.032)
+sidewall=[(-1.828,1.07),(-1.822,1.235),(-1.774,1.375),(-1.697,1.496),(-1.613,1.598),(-1.579,1.625),(-1.562,1.624),(-1.492,1.182),(-1.203,1.056),(-1.141,.866),(-1.566,.841)]
+# The side instruments share the stack's face, brow and backplane. The
+# cable runs stay behind the panel, leaving clear sight through both footwells.
+panel.card('Equipment flange',0,-.006,.336,.459,-.002,.035,'Parker',.025)
 panel.card('Equipment panel',0,-.004,.326,.436,.001,.011,'Gunmetal',.018)
-panel.card('Shield ledge',0,.224,.338,.013,.044,.103,'Parker',.006)
-panel.card('Soft edge',0,.225,.334,.012,.049,.008,'Rubber',.005)
+panel.card('Display carrier',0,.107,.869,.246,-.006,.060,'Parker',.026)
+panel.card('Shield ledge',0,.229,.871,.013,.038,.108,'Parker',.006)
+panel.card('Soft edge',0,.229,.865,.014,.041,.008,'Rubber',.006)
+# Swept rear shoulders clear the curved canopy. Narrow at the outer end and
+# flared where they tie into the instrument column.
 for s in (-1,1):
+    path=[]
+    for x,lo,hi,deep,r in ((.148,-.072,.219,.185,.026),(.202,-.029,.219,.159,.025),(.344,-.002,.219,.109,.021),(.412,.005,.211,.08,.014)):
+        path.append([panel.p(s*x,u+sz*r*sin(t),v+sy*r*cos(t))
+            for u,v,sz,sy in ((hi-r,-.041-r,1,1),(hi-r,-deep+r,1,-1),(lo+r,-deep+r,-1,-1),(lo+r,-.041-r,-1,1))
+            for t in span(0,pi/2,5)[::1 if sz==sy else -1]])
+    rings('Display fairing',path,'Parker',True,.002,False)
+    # One machined lip at each end, attached to the same full-width brow.
+    panel.card('Hood return',s*.431,.192,.010,.080,.031,.081,'Parker',.005)
+    panel.card('Display case',s*.299,.106,.264,.229,-.001,.021,'Gunmetal',.015)
+    panel.display('PFD' if s<0 else 'Tactical','MAIN' if s<0 else 'AUX',s*.299,.106,.211,.174)
+    for k in range(6):
+        x=s*(.211+.016*k)
+        deep=.159-(abs(x)-.202)*.352
+        tube('Cooling rib',[panel.p(x,.047,-deep),panel.p(x,.15,-deep)],.0031,'Gunmetal',7)
+    for k in (-1,1):
+        panel.screw(s*.429,.105+k*.076,.001)
     poly('Removable side panel',sidewall,0,s*.1595,.006,'Parker',.003)
     path=[(s*.163,y,z) for y,z in sidewall]
     tube('Panel seal',path,.0023,'Parker',7,True)
@@ -19,36 +40,8 @@ for s in (-1,1):
         v=V(path[i]).lerp(V((s*.16,-1.49,1.16)),.065)
         rivet(v+V((s*.002,0,0)),(s,0,0),.004,'Titanium',6)
     for k in range(6):
-        y=-1.526+.019*k
+        y=-1.669+.019*k
         tube('Instrument vent',[(s*.164,y,1.291),(s*.164,y-.013,1.355)],.004,'Parker',6)
-    # Elastomer mounting block, articulated display support, case and cooling fins.
-    arm=V((s*.187,-1.241,1.348))
-    p=V((s*.296,-1.204,1.379))
-    box('Display root',arm,(.045,.088,.119),'Parker',.007)
-    rod('Display support',arm,p,.023,'Titanium',12)
-    rod('Tilt lock',p-Z*.048,p+Z*.048,.027,'Parker',14)
-    # A primary video display in front of the left seat. Toe the secondary
-    # display towards the crew to reduce foreshortening from either seat.
-    M=Face((.315,-1.127,1.391),(14,0,3)) if s>0 else Face((-.323,-1.115,1.382),(14,0,-22))
-    W=.216 if s>0 else .198
-    H=.178 if s>0 else .163
-    M.card('Display case',0,0,W+.054,H+.052,-.004,.059,'Gunmetal',.018)
-    M.card('Display rear',0,0,W+.026,H+.025,-.064,.009,'Parker',.012)
-    for a in (-1,1):
-        for j in range(5):
-            u=.034+.014*j
-            box('Cooling rib',M.p((j-2)*.022,a*.044,-.074),(.009,.008,.052),'Gunmetal',.002,M.M)
-    M.display('PFD' if s==1 else 'Tactical','MAIN' if s==1 else 'AUX',0,0,W,H)
-    for j in (-1,1):
-        o=M.p(j*.036,-.058,-.074);q=V((s*.196,-1.359,1.11+.029*j))
-        rod('Data plug',o,o-M.normal*.025,.011,'Titanium',10)
-        cable=[o-M.normal*.019,o-M.normal*.041,o-M.normal*.046-Z*.022,
-            V((s*(.291-.029*j),-1.248,1.173)),V((s*(.263-.016*j),-1.263,1.103)),
-            V((s*.24,-1.287,1.086+.012*j)),V((s*.228,-1.329,1.09+.024*j)),q]
-        tube('Data loom',cable,.006 if j==1 else .0045,'Rubber',8)
-        rod('Bushing',q,q-V((s*.032,0,0)),.013,'Parker',10)
-        rod('Plug ring',q,q-V((s*.007,0,0)),.012,'Titanium',10)
-    box('Wire tie',(s*.184,-1.359,1.11),(.035,.055,.105),'Parker',.006)
     tube('Ground strap',[(s*.174,-1.396,1.102),(s*.186,-1.444,1.091),(s*.197,-1.457,.973),(s*.191,-1.478,.91),(s*.172,-1.527,.895)],.008,'Titanium',9)
     for z in (1.076,.916):
         p=V((s*.181,-1.414-.103*(1.076-z)/.16,z))

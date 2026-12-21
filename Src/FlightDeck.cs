@@ -32,6 +32,8 @@ namespace AH16N {
             a=plane;
             foreach(var t in plane.GetComponentsInChildren<Transform>(true))
                 if(t.name.StartsWith("LB_",StringComparison.Ordinal))nodes[t.name]=t;
+                else if(t.name=="AH-16N pilot eye" && LittleOwl.EyeOffset!=null)
+                    t.localPosition+=Vector3.up*(.01f*LittleOwl.EyeOffset.Value);
             shaft=plane.GetComponentInChildren<RotorShaft>(true);
             engine=plane.GetComponentInChildren<TurbineEngine>(true);
             mastPart=shaft?shaft.GetComponent<UnitPart>():null;

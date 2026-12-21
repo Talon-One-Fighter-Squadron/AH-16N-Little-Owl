@@ -156,18 +156,21 @@ namespace AH16N {
             bool justArrived=!holding&&kneel>.9998f;
             holding=kneel>.9998f;
             if(holding)baseAt=transform.position-V.up*.645f;
-            float strike=recovering?0:Sin(Clamp01(age/.397f)*PI);
+            // A step from the bench arrives in a low ready stance. A
+            // rappeller releases the line before bringing the rifle forward.
+            bool onFoot=arrival.dismount&&!recovering;
+            float strike=recovering?0:Sin(Clamp01(age/(onFoot?.341f:.397f))*PI);
             float gettingUp=recovering?1-Smooth((age+.56f)/.59f):0;
             float size=Rider.Size(seat);
             float swing=Sin(walk*PI*2);
             float heightAtRest=(seat&1)==1?.422f:.412f;
             if(!readyFloor&&kneel>0)Fit(end.ToLocalPosition(),guard,size);
-            float y=Lerp(.81f,heightAtRest,Max(kneel,gettingUp))-.164f*strike-.033f*accel*swing*swing;
+            float y=Lerp(.81f,heightAtRest,Max(kneel,gettingUp))-(onFoot?.119f:.164f)*strike-.033f*accel*swing*swing;
             Q slope=readyFloor?Q.Slerp(rot,restPlane,kneel):rot;
             V center=baseAt+V.up*(floorLift*kneel)+size*(slope*new V(.021f*accel*swing,y,0));
             person.Place(center,slope,size);
             var move=arrival;move.idx=seat;move.now=Time.time;move.reach=move.hang=1;
-            move.release=recovering?1:Smooth(age/.315f);move.landing=strike;move.walk=walk;move.run=accel;
+            move.release=recovering||onFoot?1:Smooth(age/.315f);move.landing=strike;move.walk=walk;move.run=accel;
             move.kneel=Max(kneel,gettingUp);
             if(recovering)person.Rise((age+1.32f)/.73f);
             move.patrol=cleared?1:0;move.vertical=Q.Inverse(slope)*V.up;

@@ -179,7 +179,7 @@ public static partial class LB {
         }
         EditorUtility.SetDirty(cfg);
         var d=Obj.Instantiate(attack);d.jsonKey=key;d.WorkshopTag=title;d.unitName=title;d.code="AH-16N";
-        d.description="A compact two-seat scout and light assault helicopter. A short-range mast AESA and six helmet apertures supplement the chin sight. Each bench carries a rotary gun and two stations. Fit up to four AGM-48s underneath and two on the vertical tip rail. Supply pods open outboard. Choose the Infantry Squad in Cabin for eight seats and two ropes. Raise the throttle to start the turbine and avionics.";
+        d.description="A compact two-seat scout and light assault helicopter. A short-range mast AESA and six helmet apertures supplement the chin sight. Each bench carries a rotary gun and two stations. Fit up to four AGM-48s underneath and two on the vertical tip rail. Supply pods open outboard. Choose Infantry Squad under Cabin to dismount eight troops on foot or by fast rope. Raise the throttle to start the turbine and avionics.";
         d.mapIcon=Planform("Owl");
         d.aircraftParameters=cfg;d.unitPrefab=null;d.restRotation=V.zero;
         d.length=7.51f;d.width=8.3f;d.height=3.14f;d.manpower=2;d.mass=1052;d.value=15f;

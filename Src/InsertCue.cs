@@ -116,10 +116,13 @@ namespace AH16N {
                 text="TOO HIGH   /   "+DescentReadout();
             }else if(Status=="READY"){
                 text="RAPPEL READY   /   "+team.ammo+" ABOARD";tint=Instrument.green;
-            }else if(Status=="SLOW"){text="RAPPEL   /   HOLD HOVER";}
-            else if(Status=="NO LZ"){text="RAPPEL   /   NO CLEAR GROUND";}
-            else if(Status=="LEVEL"){text="RAPPEL   /   LEVEL AIRCRAFT";}
-            else if(Status=="KIT FAIL"){text="RAPPEL   /   BENCH DAMAGED";tint=Instrument.red;}
+            }else if(Status=="ON FOOT"){text="DISMOUNT READY   /   "+team.ammo+" ABOARD";tint=Instrument.green;}
+            else if(Status=="EXITING"){text="DISEMBARKING   /   "+team.ammo+" ABOARD";tint=Instrument.ice;}
+            else if(Status=="SETTLE"){text="DISMOUNT   /   HOLD STILL";}
+            else if(Status=="SLOW"){text="RAPPEL   /   HOLD HOVER";}
+            else if(Status=="NO LZ"){text="SQUAD   /   NO CLEAR GROUND";}
+            else if(Status=="LEVEL"){text="SQUAD   /   LEVEL AIRCRAFT";}
+            else if(Status=="KIT FAIL"){text="SQUAD   /   BENCH DAMAGED";tint=Instrument.red;}
             else if(Status=="BREAK"){text="ROPE LIMIT   /   HOLD HOVER";tint=Instrument.red;}
             else if(Status=="RECOVER"){text="RECOVERING   /   "+team.ammo+" ABOARD";}
             else if(Status=="CLEAR"){text="TEAM CLEAR   /   STOWING";tint=Instrument.green;}

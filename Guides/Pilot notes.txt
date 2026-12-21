@@ -13,7 +13,7 @@ Choose LAND for the downward video and skid brackets while airborne.
 The camera closes on contact. Flying low in FLIGHT leaves the
 forward page alone.
 
-Turning and landing in v1.0.3
+Turning and landing in v1.0.4
 
 In Free Flight, practise over a clear area before trying a tight pad.
 The heavier rotor carries speed through the first part of the turn.
@@ -28,7 +28,15 @@ but the blades extend well beyond it.
 
 Cockpit
 
-The large left screen carries the flight page and the live camera.
+The default view lines up with the pilot's helmet. To change it,
+start the game once, then close it. Under [Cockpit] in
+BepInEx\config\local.littleowl.flightdeck.cfg, set EyeHeightOffsetCm
+to a whole number from -10 to 5. Zero restores the default. Positive
+values raise the view. This setting only affects the Little Owl.
+Looking down slightly reveals the lower gauges. Zoom and aspect
+ratio affect how much of the panel fits on screen.
+
+The left screen carries the flight page and the live camera.
 Select a target in FLIGHT to see the targeting pod there. The centre
 stack carries engine, systems and ground motion data. Look right for
 the radar, countermeasures and stores or the squad display.
@@ -58,8 +66,18 @@ exchanges the gun and store mounts for long seats and two rope
 guides. Six soldiers sit outside. Two ride in the cabin, including
 one in the observer's position.
 
-Select the squad and use the normal Fire command. Hover with both
-guides over clear, dry, solid ground. Each rope is 24 m long. The
+Select the squad and use the normal Fire command. Allow space on
+both sides of the helicopter over clear, dry, solid ground.
+
+On the ground, wait for ON FOOT and press Fire. Keep both skids
+planted and hold still. Six soldiers step off the side benches,
+followed by the two cabin passengers. The ropes stay stowed.
+If you lift off partway through, soldiers still aboard can deploy
+later. Check the remaining count before pressing Fire again.
+
+In a hover, wait for READY and press Fire. The gear control changes
+the landing camera. Skid contact determines the exit method.
+Hover with both guides over clear ground. Each rope is 24 m long. The
 system keeps slack for movement, and each guide is above the skids.
 The right screen gives the correction needed for the higher side.
 A short cue appears on a slow approach or when you try to deploy.

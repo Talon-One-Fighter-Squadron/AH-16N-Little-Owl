@@ -1,10 +1,15 @@
 # AH-16N Little Owl
 
-A $15 million scout and transport helicopter for **Nuclear Option**. Fly with twin 7.62 mm rotary guns and four store stations, carry two supply pods, or deploy an eight-person squad by fast rope.
+A $15 million scout and transport helicopter for **Nuclear Option**. Fly with twin 7.62 mm rotary guns and four store stations, carry two supply pods, or deploy an eight-person squad on foot or by fast rope.
 
-[**Download v1.0.3 for Windows**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.3/AH-16N-Little-Owl-v1.0.3.zip) · [Releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
+[**Download v1.0.4 for Windows**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.4/AH-16N-Little-Owl-v1.0.4.zip) · [Releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
 
-## What's new in v1.0.3
+## What's new in v1.0.4
+
+- The pilot's view is 21 cm higher, level with the helmet. Both main displays sit in one instrument panel, in view at the standard 16:9 zoom. See the [pilot notes](Guides/Pilot%20notes.txt) to adjust the viewpoint.
+- Land and wait for **ON FOOT**, then press **Fire** with the squad selected. The troops step off the benches and move into position. In a steady hover, **READY** still means a fast-rope insertion.
+
+## Earlier fixes in v1.0.3
 
 - The tail boom stays aligned with the fuselage in hard turns. The joint can still fail under damage or overload.
 - The radar cap above the main rotor sits on a fixed spindle that stays visible at a distance. The rotor turns around the spindle, and the radar can take damage independently.
@@ -29,7 +34,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract **AH-16N-Little-Owl-v1.0.3.zip** into the game folder and merge the `BepInEx` folders. On the Releases page, choose the named aircraft ZIP. GitHub’s *Source code* downloads are for developers.
+4. With the game closed, extract **AH-16N-Little-Owl-v1.0.4.zip** into the game folder and merge the `BepInEx` folders. On the Releases page, choose the named aircraft ZIP. GitHub’s *Source code* downloads are for developers.
 
 Keep the two aircraft files together.
 
@@ -39,7 +44,7 @@ BepInEx/
   plugins/
     Blueprinter_2.2.1.dll
     Little Owl/
-      AH-16N Little Owl_1.0.3.nobp
+      AH-16N Little Owl_1.0.4.nobp
       LittleOwl.dll
 ```
 
@@ -49,7 +54,7 @@ In **Free Flight**, pick a helicopter pad, select **AH-16N Little Owl** and choo
 
 - **Nightglass helmet view** — press **K** for a translucent view through the airframe with blue skid guides. Rebind *AH-16N Helmet View* under **Settings → Controls → Flight**.
 - **Landing camera** — use the gear control to switch between **FLIGHT** and **LAND**. The skids are fixed.
-- **Transport** — choose **Transport**, hover over clear ground, select the squad and press **Fire** when ready.
+- **Transport** — select **Infantry Squad** and press **Fire** when the display reads **ON FOOT** on the ground or **READY** in a hover. Keep steady until the team is clear.
 
 [Read the pilot notes](Guides/Pilot%20notes.txt) for cargo, targeting and rope limits. To update or uninstall, close the game and move the previous `Little Owl` folder out of `BepInEx\plugins`.
 

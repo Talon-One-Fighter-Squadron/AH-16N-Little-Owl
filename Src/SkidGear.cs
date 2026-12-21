@@ -63,6 +63,9 @@ namespace AH16N {
         AudioClip bump;
         float quietSince,wasFalling,previousClang,footLevel;
         bool onShoe;
+        internal int RailsDown {get;private set;}
+        float plantedSince;
+        internal bool Settled=>RailsDown==2 && Time.time-plantedSince>=.18f;
         void LinkShoes(){
             for(int n=0;n<2;n++){
                 string side=n==0?"L":"R";
@@ -109,6 +112,7 @@ namespace AH16N {
         void ShoeFrame(){
             foreach(var runner in runners)runner?.Pose();
             if(!a||!a.rb||!a.LocalSim||a.rb.isKinematic||a.disabled){
+                RailsDown=0;
                 if(grind&&grind.isPlaying)grind.Stop();
                 return;
             }
@@ -116,10 +120,12 @@ namespace AH16N {
                 grind=LandingVoice("Alloy slide",true);grind.clip=a.scrapeSound;
                 knock=LandingVoice("Alloy contact",false);
             }
-            float drift=0,sink=0;bool touched=false;
+            float drift=0,sink=0;bool touched=false,loaded=false;
+            int rails=0;
             void Probe(Transform p,float full){
                 if(!Runner.Touch(p,full,out var hit))return;
                 touched=true;
+                loaded|=hit.distance<full-.0005f;
                 var v=a.rb.GetPointVelocity(hit.point);
                 if(hit.rigidbody)v-=hit.rigidbody.GetPointVelocity(hit.point);
                 float normal=V3.Dot(v,hit.normal);
@@ -129,9 +135,13 @@ namespace AH16N {
                 drift=Max(drift,slide*Sqrt(pressure));
             }
             foreach(var runner in runners)if(runner!=null&&runner.Intact){
+                loaded=false;
                 Probe(runner.front,.1505f);Probe(runner.back,.171f);
+                if(loaded)rails++;
             }
             float now=Time.time;
+            if(rails==2&&RailsDown!=2)plantedSince=now;
+            RailsDown=rails;
             if(touched&&!onShoe&&now-quietSince>.17f&&now-previousClang>.52f){
                 float speed=Max(wasFalling,sink);
                 if(speed>.21f){

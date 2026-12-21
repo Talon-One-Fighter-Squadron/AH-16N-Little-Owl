@@ -107,7 +107,7 @@ namespace AH16N {
             var section=a.GetComponent<Transport>();
             if(section&&section.Active){
                 string note=section.Status;
-                var cue=note=="READY"||note=="CLEAR"?green:note=="LINES"||note=="SLIDING"||note=="EXIT"?ice:amber;
+                var cue=note=="READY"||note=="ON FOOT"||note=="CLEAR"?green:note=="LINES"||note=="SLIDING"||note=="EXITING"?ice:amber;
                 aux.Mid(240,310,"SQUAD   "+section.team.ammo+" / 8",white,21);
                 if(note=="TOO HIGH"){
                     aux.Mid(240,336,note,cue,21);
