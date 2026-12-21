@@ -2,7 +2,13 @@
 
 A $15 million scout and transport helicopter for **Nuclear Option**. Fly with twin 7.62 mm rotary guns and four store stations, carry two supply pods, or deploy an eight-person squad by fast rope.
 
-[**Download v1.0.0 for Windows**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.0/AH-16N-Little-Owl-v1.0.0.zip) · [Releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
+[**Download v1.0.1 for Windows**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.1/AH-16N-Little-Owl-v1.0.1.zip) · [Releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
+
+## Flight changes in v1.0.1
+
+The Owl now responds more predictably when you bank and pull back with a squad aboard. The main rotor carries more inertia and small cyclic inputs are gentler. A hard pull still costs speed, and a steep turn can still cost altitude at full collective.
+
+**Updating from v1.0.0?** Close Nuclear Option. Move the old `Little Owl` folder outside `BepInEx` before you extract the new ZIP. Keep only one version of the aircraft installed. Your other plugins and control settings can stay in place.
 
 ## Requirements
 
@@ -16,7 +22,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract **AH-16N-Little-Owl-v1.0.0.zip** into the game folder and merge the `BepInEx` folders. On the Releases page, choose the named aircraft ZIP. GitHub’s *Source code* downloads are for developers.
+4. With the game closed, extract **AH-16N-Little-Owl-v1.0.1.zip** into the game folder and merge the `BepInEx` folders. On the Releases page, choose the named aircraft ZIP. GitHub’s *Source code* downloads are for developers.
 
 Keep the two aircraft files together.
 
@@ -26,7 +32,7 @@ BepInEx/
   plugins/
     Blueprinter_2.2.1.dll
     Little Owl/
-      AH-16N Little Owl_1.0.0.nobp
+      AH-16N Little Owl_1.0.1.nobp
       LittleOwl.dll
 ```
 

@@ -10,7 +10,7 @@ public static partial class LB {
     static void Propulsion(){
         var turbine=engine.GetComponent<TurbineEngine>();
         var tx=root.GetComponent<Transmission>();var battery=root.GetComponent<PowerSupply>();
-        using(var e=new Edit(tx)){e.A("powerSources",engine.gameObject);e.Vals("governorSmoothing",.32f);}
+        using(var e=new Edit(tx)){e.A("powerSources",engine.gameObject);e.Vals("governorSmoothing",0.185f);}
         using(var e=new Edit(battery)){
             e.A("powerSources",engine.gameObject);
             e.Vals("maxCharge",245,"maxPower",55,"chargePerRPM",.003f);
@@ -50,14 +50,16 @@ public static partial class LB {
                 }
             }
         }
+        // Keep blade pitch in the usable part of the stock lift curve when the pilot
+        // adds collective and cyclic at the same time. Retain shaft load and stall.
         using(var e=new Edit(shaft)){
             e.A("rotors",blades);
-            e.Vals("aircraft",ac,"hubRotator",head,"unitPart",zones["Mast"],"bladeLength",span,"bladeMass",11.9f,
-                "hubRadius",rootRadius,"flapSpringUp",4430,"flapSpringDown",4470,"flapDamp",1640,
-                "nominalRPM",492,"torqueLimit",12240,"shaftFriction",536,"nominalPower",423000,
-                "liftNumber",.00432f,"dragBase",.00028f,"dragExponent",.0207f,"washout",6.6f,"stallAngle",13f,
-                "cyclicTravel",14.7f,"collectiveTravel",12.65f,"collectiveMin",0,"phaseLag",-50f,
-                "frameSamples",4,"radialSamples",3,"maxInputRate",3.8f,"VRSStrength",17,"VRSThreshold",4.5f,
+            e.Vals("aircraft",ac,"hubRotator",head,"unitPart",zones["Mast"],"bladeLength",span,"bladeMass",20.5f,
+                "hubRadius",rootRadius,"flapSpringUp",7800f,"flapSpringDown",7850f,"flapDamp",3850f,
+                "nominalRPM",492,"torqueLimit",12240,"shaftFriction",543f,"nominalPower",423000f,
+                "liftNumber",0.0101f,"dragBase",0.00081f,"dragExponent",0.064f,"washout",3.35f,"stallAngle",14.45f,
+                "cyclicTravel",8.9f,"collectiveTravel",8.14f,"collectiveMin",0,"phaseLag",-38f,
+                "frameSamples",4,"radialSamples",3,"maxInputRate",5.45f,"VRSStrength",17,"VRSThreshold",4.5f,
                 "volume",.7f,"pitch",.94f,"detachOnEject",false);
         }
         var trTail=T("tailRotorBlades");trTail.rotation=Q.Euler(0,-90,0);
@@ -73,11 +75,13 @@ public static partial class LB {
                 "area",2.281f,"bladeDrag",.35f,"rpmThreshold",1220f,"criticalDamageThreshold",42);
         }
         var filter=cock.GetComponent<HeloControlsFilter>();
-        Set(filter,"tailRotorDist",5.077f,"heloFlyByWire.maxAngularVel",new V(.96f,1.22f,1.72f),
-            "heloFlyByWire.directControlFactor",new V(.69f,.68f,.71f),"autoHover.hoverBaseThrottle",.418f,
-            "autoHover.maxSpeed",17f,"heloFlyByWire.gLimit",3.5f,
+        Set(filter,"tailRotorDist",5.077f,"heloFlyByWire.maxAngularVel",new V(0.975f,1.2f,1.48f),
+            "heloFlyByWire.directControlFactor",new V(0.764f,0.68f,0.73f),
+            "heloFlyByWire.pFactor",new V(4.26f,2f,3.84f),
+            "heloFlyByWire.dFactor",new V(0.05f,0.6f,0.046f),"autoHover.hoverBaseThrottle",0.345f,
+            "autoHover.maxSpeed",17f,"heloFlyByWire.gLimit",3.15f,
             "heloFlyByWire.yawWeathervaneMinSpeed",27,"heloFlyByWire.yawWeathervaneMaxSpeed",50);
-        Set(cock.GetComponent<AutopilotHelo>(),"hoverController.hoverThrottle",.418f);
+        Set(cock.GetComponent<AutopilotHelo>(),"hoverController.hoverThrottle",0.345f);
     }
     static void Skids() {
         // Four spring/damper contacts on the actual cross-tube footprints.

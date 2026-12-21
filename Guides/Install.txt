@@ -1,4 +1,4 @@
-AH-16N Little Owl  •  1.0.0
+AH-16N Little Owl  •  1.0.1
 Nuclear Option   /   Windows x64   /   single-player
 
 INSTALL
@@ -16,14 +16,14 @@ INSTALL
    beside NuclearOption.exe. Start the game once and exit. Place
    Blueprinter_2.2.1.dll in BepInEx\plugins.
 
-3. Move previous development versions of this aircraft and its companion
-   flight-deck DLL outside the BepInEx folder. Keep any backups elsewhere.
+3. To update, move the old Little Owl folder outside BepInEx before
+   extracting the new ZIP. Keep just one copy of the aircraft installed.
    Leave unrelated plugins and the Blueprinter loader in place.
 
 4. Merge the BepInEx folder from this ZIP into the game folder. The two
    aircraft files should end up side by side at these paths.
 
-   BepInEx\plugins\Little Owl\AH-16N Little Owl_1.0.0.nobp
+   BepInEx\plugins\Little Owl\AH-16N Little Owl_1.0.1.nobp
    BepInEx\plugins\Little Owl\LittleOwl.dll
 
    The blueprint contains the aircraft. The plugin runs the cockpit,

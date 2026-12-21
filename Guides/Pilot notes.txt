@@ -13,6 +13,19 @@ Choose LAND for the downward video and skid brackets while airborne.
 The camera closes on contact. Flying low in FLIGHT leaves the
 forward page alone.
 
+Turning and landing in v1.0.1
+
+In Free Flight, practise over a clear area before trying a tight pad.
+The heavier rotor carries speed through the first part of the turn.
+Bank, bring the nose up and use the pedals to swing the tail around
+as you slow down. Ease the bank as you approach the landing spot.
+Use collective to check the descent and level the skids for contact.
+
+You can still lose height in a steep bank at full collective. Ease
+the bank to bring lift back under you. Check both rotor paths for
+trees and containers. The skid guides show the landing footprint,
+but the blades extend well beyond it.
+
 Cockpit
 
 The large left screen carries the flight page and the live camera.

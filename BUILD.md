@@ -45,7 +45,7 @@ Use a dedicated [Blueprinter Editor](https://github.com/nikkorap/NOBlueprinter-E
 .\Build-Blueprint.ps1 -ProjectPath 'D:\Owl\Editor' -EditorPath 'D:\Unity\6000.3.28f1\Editor\Unity.exe'
 ```
 
-The builder installs its editor scripts under `Assets\Editor\LittleOwl`, writes the mod under `Assets\Blueprinter\Mods\KestrelLittleOwl` and produces `Mods\AH-16N Little Owl_1.0.0.nobp`. Use a separate project for each mod and version. For diagnostics see `Blueprint.log`.
+The builder installs its editor scripts under `Assets\Editor\LittleOwl`, writes the mod under `Assets\Blueprinter\Mods\KestrelLittleOwl` and produces `Mods\AH-16N Little Owl_1.0.1.nobp`. Use a separate project for each mod and version. For diagnostics see `Blueprint.log`.
 
 ### 4. Local install
 
