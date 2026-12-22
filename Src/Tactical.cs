@@ -72,15 +72,17 @@ namespace AH16N {
             if(!relayPrimary||!relayAux)return;
             bool live=(targetWindow&&targetWindow.isActiveAndEnabled)||(landWindow&&landWindow.isActiveAndEnabled);
             relayPrimary.texture=pfd.Texture;relayAux.texture=aux.Texture;
-            relayPrimary.enabled=relayAux.enabled=!live;
+            if(relayPrimary.enabled==live)relayPrimary.enabled=!live;
+            if(relayAux.enabled==live)relayAux.enabled=!live;
         }
+        PlotCommands plot;
         void Arc(int cx,int cy,float radius,int start,int end,Color32 color,int thickness=2){
             float a=start*Mathf.Deg2Rad;
             float x=cx+radius*Mathf.Sin(a),y=cy-radius*Mathf.Cos(a);
             for(int t=start+6;t<=end;t+=6){
                 a=t*Mathf.Deg2Rad;
                 float x1=cx+radius*Mathf.Sin(a),y1=cy-radius*Mathf.Cos(a);
-                aux.Line(x,y,x1,y1,color,thickness);x=x1;y=y1;
+                plot.Line(x,y,x1,y1,color,thickness);x=x1;y=y1;
             }
         }
         void Navigation(){
@@ -90,40 +92,48 @@ namespace AH16N {
             float range=live?(imp?11112:10000):(imp?3704:4000);
             string scale=live?(imp?"6 NM":"10 KM"):(imp?"2 NM":"4 KM");
             const int x=139,y=156,r=121;
-            var label=live?green:array?amber:red;
-            aux.Text(11,6,live?"AESA":array?"RDR OFF":"RDR FAIL",label,20);
-            aux.Right(269,6,scale,ice,20);
+            // The static layer depends only on radar state and units. North,
+            // tracked returns, aircraft status and stores are always drawn live.
+            int plate=(imp?4:0)+(live?2:array?1:0);
+            if(plot.Begin(plate)){
+                var label=live?green:array?amber:red;
+                plot.Text(11,6,live?"AESA":array?"RDR OFF":"RDR FAIL",label,20);
+                plot.Right(269,6,scale,ice,20);
+                Arc(x,y,r,0,360,dim);
+                Arc(x,y,r*.5f,0,360,steel);
+                for(int angle=0;angle<360;angle+=30){
+                    float q=angle*Mathf.Deg2Rad;
+                    float u=Mathf.Sin(q),v=-Mathf.Cos(q);
+                    plot.Line(x+(r-(angle%90==0?10:5))*u,y+(r-(angle%90==0?10:5))*v,x+r*u,y+r*v,dim,2);
+                }
+                if(live){
+                    for(int s=-1;s<=1;s+=2)plot.Line(x+s*12,y-7,x+s*.866025f*r,y-r*.5f,steel,2);
+                    Arc(x,y,r,-60,60,ice,3);
+                }
+                plot.EndGrid(plate);
+            }
             float yaw=a.transform.eulerAngles.y*Mathf.Deg2Rad;
             Vector3 forward=new Vector3(Mathf.Sin(yaw),0,Mathf.Cos(yaw));
             Vector3 right=new Vector3(forward.z,0,-forward.x);
-            Arc(x,y,r,0,360,dim);
-            Arc(x,y,r*.5f,0,360,steel);
-            for(int angle=0;angle<360;angle+=30){
-                float q=angle*Mathf.Deg2Rad;
-                float u=Mathf.Sin(q),v=-Mathf.Cos(q);
-                aux.Line(x+(r-(angle%90==0?10:5))*u,y+(r-(angle%90==0?10:5))*v,x+r*u,y+r*v,dim,2);
-            }
-            if(live){
-                foreach(int s in new[]{-1,1})aux.Line(x+s*12,y-7,x+s*.866025f*r,y-r*.5f,steel,2);
-                Arc(x,y,r,-60,60,ice,3);
-            }
-            aux.Mid(x-R(Mathf.Sin(yaw)*(r-18)),y-R(Mathf.Cos(yaw)*(r-18))-7,"N",white,14);
-            aux.Line(x-9,y+8,x,y-9,white,3);aux.Line(x,y-9,x+9,y+8,white,3);
-            aux.Line(x-9,y+8,x,y+4,white,2);aux.Line(x,y+4,x+9,y+8,white,2);
+            plot.Mid(x-R(forward.x*(r-18)),y-R(forward.z*(r-18))-7,"N",white,14);
+            plot.Line(x-9,y+8,x,y-9,white,3);plot.Line(x,y-9,x+9,y+8,white,3);
+            plot.Line(x-9,y+8,x,y+4,white,2);plot.Line(x,y+4,x+9,y+8,white,2);
+            var ownPosition=a.transform.position;
+            float now=Time.time;
             for(int i=0;i<plotted;i++){
                 var data=contacts[i];
-                if(data.active!=live||Time.time-data.stamp>(live?3.7f:3f))continue;
-                var delta=GlobalPositionExtensions.ToLocalPosition(data.location)-a.transform.position;
+                if(data.active!=live||now-data.stamp>(live?3.7f:3f))continue;
+                var delta=GlobalPositionExtensions.ToLocalPosition(data.location)-ownPosition;
                 float dx=Vector3.Dot(delta,right)*r/range,dy=-Vector3.Dot(delta,forward)*r/range;
                 if(dx*dx+dy*dy>(r-1)*(r-1))continue;
                 int u=x+R(dx),v=y+R(dy);
                 if(data.airborne){
-                    aux.Line(u-7,v+4,u,v-6,amber,3);aux.Line(u,v-6,u+7,v+4,amber,3);
-                    aux.Line(u-7,v+4,u+7,v+4,amber,3);
-                }else aux.Box(u-4,v-4,10,10,amber,2);
+                    plot.Line(u-7,v+4,u,v-6,amber,3);plot.Line(u,v-6,u+7,v+4,amber,3);
+                    plot.Line(u-7,v+4,u+7,v+4,amber,3);
+                }else plot.Box(u-4,v-4,10,10,amber,2);
             }
-            if(!live)aux.Text(9,266,"EO",ice,17);
-            aux.Rect(280,10,2,275,steel);
+            if(!live)plot.Text(9,266,"EO",ice,17);
+            plot.Rect(280,10,2,275,steel);
             AircraftFace();
         }
         // Coordinates in mm relative to the rotor axis, from the Blender loft.
@@ -133,11 +143,11 @@ namespace AH16N {
             const float sx=.046f;
             int X(int x)=>cx+R(sx*x);
             int Y(int h)=>190-R(.046f*h);
-            void Link(int x0,int y0,int x1,int y1,Color32 c,int t=2)=>aux.Line(X(x0),Y(y0),X(x1),Y(y1),c,t);
-            aux.Mid(cx,7,"AH-16N",ice,20);
+            void Link(int x0,int y0,int x1,int y1,Color32 c,int t=2)=>plot.Line(X(x0),Y(y0),X(x1),Y(y1),c,t);
+            plot.Mid(cx,7,"AH-16N",ice,20);
             var metal=!mastPart||mastPart.IsDetached()?red:white;
             var cap=!array?red:ice;
-            aux.Rect(X(-222),Y(3052),21,5,cap);
+            plot.Rect(X(-222),Y(3052),21,5,cap);
             Link(0,2960,0,2430,metal,4);
             Link(-1820,2750,1820,2750,metal,3);
             for(int s=-1;s<=1;s+=2){
@@ -157,16 +167,16 @@ namespace AH16N {
                 Link(a*280,2760,a*144,2520,metal);
             }
             Link(0,2255,0,1510,dim);
-            aux.Box(cx-5,Y(529),12,13,sight?ice:red,2);
+            plot.Box(cx-5,Y(529),12,13,sight?ice:red,2);
             var f=dispenser;int count=f?f.ammo:0;
             var cm=a.countermeasureManager?.GetActiveCountermeasure();
             bool jamming=a.GetECMIntensity()>.01f;
-            aux.Rect(295,201,172,2,steel);
-            if(cm==f)aux.Rect(293,214,4,26,green);
-            else if(cm is RadarJammer)aux.Rect(293,254,4,26,green);
-            aux.Text(307,216,"FLR",white,19);aux.Right(463,212,count.ToString("00"),count<5?amber:green,25);
-            aux.Text(307,256,"ECM",white,19);
-            aux.Right(463,252,jamming?"TX":R((power?power.GetCharge():0)*100)+"%",jamming?amber:ice,25);
+            plot.Rect(295,201,172,2,steel);
+            if(cm==f)plot.Rect(293,214,4,26,green);
+            else if(cm is RadarJammer)plot.Rect(293,254,4,26,green);
+            plot.Text(307,216,"FLR",white,19);plot.Right(463,212,count.ToString("00"),count<5?amber:green,25);
+            plot.Text(307,256,"ECM",white,19);
+            plot.Right(463,252,jamming?"TX":R((power?power.GetCharge():0)*100)+"%",jamming?amber:ice,25);
         }
     }
 }

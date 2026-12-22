@@ -61,20 +61,25 @@ def build_hulls():
         for i,(a,b) in enumerate([((.408,-.756,.704),(.913,-1.023,.132)),((.387,.68,.704),(.913,.51,.132))]):
             hullmesh('Skid'+side,tubepts((s*a[0],a[1],a[2]),(s*b[0],b[1],b[2]),.067,.053),i+1)
         t='Tailplane'+str(s)
-        hullmesh(t,[(s*x,y,2.886+z*.023) for x,y in ((.047,4.99),(.047,5.433),(.922,5.466),(.922,5.114)) for z in sides])
-        hullmesh(t,[(s*.924+u*.013,y,z) for u in sides for y,z in ((5.025,2.9),(5.172,3.109),(5.35,3.113),(5.234,2.659),(5.082,2.651))],1)
+        hullmesh(t,[t_profile(s)(st,u,v) for st in (t_rows[0],t_rows[-1])
+                    for u,v in ((.018,0),(.25,.98),(.25,-.98),(.79,.52),(.79,-.52),(.984,0))])
+        hullmesh(t,[(finX+s*halfT+.006*k,y,z) for k in sides for y,z in fence],1)
     hullmesh('Engine',sum([arc(0,*t) for t in [(.68,1.267,.364,.439),(.9,1.31,.391,.437),(1.245,1.283,.341,.345),(1.506,1.238,.241,.277),(1.939,jetZ,.167,.167)]],[]))
-    hullmesh('Cowl',[skirt(y,a,1,-.015) for y in (.188,.44,.91,1.36,1.412) for a in span(0,2*pi,14)[:-1]])
+    hullmesh('Cowl',[p for y in (.289,.49,.77,1.044,1.194) for p in cowlLoop(y,0,.009,3)])
     for s in sides:
-        hullmesh('Cowl',[(s*x,y,z) for x,y,z in [(.347,-.232,2.242),(.351,-.17,2.37),(.322,.176,2.57),(.089,.18,2.522),(.156,-.14,2.439),(.17,-.18,2.24),(.34,.24,2.218),(.122,.231,2.223)]],2 if s>0 else 1)
+        # Keep the two cheeks independent so the open center exposes the mast.
+        hullmesh('Cowl',[p for y in (-.241,-.168,-.077,.052,.176,.275)
+                         for p in cowlLoop(y,s,.008,2) if abs(p.x)>.136],2 if s>0 else 1)
     hullmesh('Radome',[(r*cos(a),r*sin(a),z) for r,z in ((.069,2.896),(.208,2.959),(.222,2.997),(.11,3.042),(.024,3.049)) for a in span(0,2*pi,14)[:-1]])
     hullmesh('Mast',tubepts((0,0,2.219),(0,0,2.863),.146,.119)+tubepts((0,0,2.541),(0,0,2.637),.175))
     hullmesh('Saddle',[(s*max(.002,abs(pt.x)-.011),y,pt.z) for s in sides for y in (.458,.686,1.015,1.355,1.723,1.844,2.112,2.534) for u in (0,.21,.36,.54,.75,.87,.966) for pt in (fairing(y,u,matched=False),)])
-    hullmesh('Boom',sum([arc(0,y,z,w-.003,h-.003) for y in (2.57,3.517,4.11,5.072) for w,z,h in [interp(y,boomT)]],[]))
-    hullmesh('Fin',[(s*.044,y,z) for s in sides for y,z in ((4.38,1.687),(5.068,2.876),(5.402,2.883),(4.957,1.652))])
-    hullmesh('Heel',[(s*.038,y,z) for s in sides for y,z in ((4.448,1.609),(4.769,1.53),(5.022,.783),(4.83,.788))])
-    hullmesh('Heel',tubepts((0,4.937,.807),(0,5.077,.534),.013)+tubepts((0,5.094,.523),(0,5.2,.536),.013),1)
-    hullmesh('TailDrive',tubepts((.226,5.077,1.65),(-.114,5.077,1.65),.102,.071))
+    hullmesh('Boom',sum([arc(0,y,z,w-.003,h-.003) for y in (2.57,3.517,4.11,4.824) for w,z,h in [interp(y,boomT)]],[]))
+    # Contacts follow the offset skins, including the narrow trailing returns.
+    for key,sts in [('Fin',fin_rows),('Heel',heel_rows)]:
+        hullmesh(key,[fin_profile(st,u,v) for st in (sts[0],sts[2],sts[-1])
+                     for u,v in ((0,0),(.092,.765),(.092,-.765),(.32,1),(.32,-1),(.79,.524),(.79,-.524),(1,0))])
+    hullmesh('Heel',tubepts(heel_path[0],heel_path[3],.011)+tubepts(heel_path[5],heel_path[-1],.011),1)
+    hullmesh('TailDrive',tubepts(spindle(-.04),spindle(.105),.063,.060)+tubepts(spindle(.159),spindle(.269),.051,.026)+tubepts((0,4.838,1.664),(0,4.994,1.657),.074,.081))
     group.hide_viewport=True
     print('COLLISION_HULLS',len(HULLS),sum(len(me.polygons) for me in HULLS.values()),max(len(m.polygons) for m in HULLS.values()),flush=True)
 build_hulls()

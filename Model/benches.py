@@ -42,25 +42,61 @@ def troop_fit():
                 y=center+.218*a
                 rib('Lashing recess',.9,y,.926,.071,.039,.02,'Parker',.005)
                 dimring('Tie eye',p(.904,y,.946),(1,0,0),.017,.0038,'Titanium',12)
-        # The stowed rope packs hang on the inside of the beam. The clear edge is the feeding fairlead.
+        # The transverse beam stays on the cabin. The two stays land on the
+        # jambs and turn in above the riders, clear of their shoulder tubes.
         part('Anchor'+side,p(.612,.024,2.035),'Cabin')
-        rod('Line beam',p(.576,.024,2.035),p(1.778,.024,2.081),.027,'Gunmetal',14,.022)
-        rod('Upper strut',p(.447,.332,2.08),p(1.427,.024,2.068),.015,'Parker',10)
-        rod('Forward strut',p(.534,-.366,2.006),p(1.229,.024,2.06),.015,'Parker',10)
-        for a in (.619,.666,1.206,1.427,1.739):
-            z=2.035+(a-.576)*.038
-            rod('Beam coupling',p(a-.021,.024,z),p(a+.021,.024,z+.002),.033,'Parker',14)
-            rivet(p(a,-.011,z),(0,-1,0),.0076,'Titanium')
-        for i in (-1,1):
-            rib('Fairlead ear',1.77,.024+i*.035,2.038,.084,.009,.101,'Gunmetal',.007)
-            rivet(p(1.77,.024+i*.042,2.019),(0,i,0),.011,'Steel')
-        rod('Roller',p(1.77,-.009,2.019),p(1.77,.057,2.019),.027,'Titanium',14)
-        rod('Roller spool',p(1.77,-.001,2.019),p(1.77,.049,2.019),.028,'Rubber',14)
-        rib('Reserve bag',1.518,.024,2.078,.325,.14,.135,'Nylon',.027)
-        for a in (1.423,1.612):
-            rib('Pack strap',a,.024,2.078,.029,.148,.148,'Parker',.011)
-            rib('Pack slide',a,-.055,2.071,.036,.008,.027,'Titanium',.003)
-        dimring('Fairlead bail',p(1.775,.024,1.989),(0,1,0),.031,.006,'Parker',16)
+        def bent(name,points,bends,radius):
+            pts=list(map(V,points))
+            path=[pts[0]]
+            for a,b,c,reach in zip(pts,pts[1:],pts[2:],bends):
+                u=(a-b).normalized()*reach
+                v=(c-b).normalized()*reach
+                path.extend(b+u*(1-t)**2+v*t*t for t in span(0,1,6))
+            tube(name,path+[pts[-1]],radius,'Gunmetal',12)
+        def shoe(y,a,elbow,half):
+            # Follow the shell rather than relying on a nominal cabin width.
+            def face(d,k):return hull(y+d,a+k,s,.007)
+            patch('Stay foot',face,[-half,0,half],[-3.3,0,3.3],'Parker',s>0,.009,.001)
+            foot=face(0,0)
+            axis=(V(elbow)-foot).normalized()
+            rod('Swaged socket',foot-axis*.009,foot+axis*.058,.023,'Parker',12,.018)
+            for k in (-2.38,2.38):
+                q=face(0,k)
+                rivet(q,q-hull(y,a+k,s),.0058)
+            return foot-axis*.012
+        # A small rise at the roof socket keeps the long outer reach level.
+        bent('Line beam',[p(.603,.024,2.035),p(.695,.024,2.035),
+            p(.857,.024,2.114),p(1.775,.024,2.114)],[.040,.044],.0185)
+        rod('Beam socket',p(.608,.024,2.035),p(.681,.024,2.035),.029,'Parker',14,.023)
+        rod('Beam pin',p(.644,-.006,2.035),p(.644,.054,2.035),.0068,'Titanium',10)
+        front=p(1.012,-.024,2.016)
+        # Run the aft tube level outboard of the elbow so the jump-seat
+        # passenger can pivot through the opening under it.
+        rear=p(1.042,.180,2.114)
+        f=shoe(bridge(71)-.103,71,front,.033)
+        # Narrow rear land between the door seal and the engine panel seam.
+        r=shoe(aft(61)+.033,61,rear,.019)
+        bent('Braced crosshead',[f,front,p(1.775,-.081,2.114),
+            p(1.775,.129,2.114),rear,r],[.101,.058,.058,.101],.0148)
+        # An open clevis straddles the spliced eye. Its lower cheeks and
+        # the whipping meet the runtime line at (+/-1.775, .024, 1.989).
+        rod('Head sleeve',p(1.775,-.013,2.114),p(1.775,.061,2.114),.021,'Parker',12)
+        cheek=[(-.005,2.127),(.001,2.135),(.047,2.135),(.053,2.127),
+               (.053,2.101),(.040,2.081),(.040,1.998),(.034,1.988),
+               (.014,1.988),(.008,1.998),(.008,2.081),(-.005,2.101)]
+        for k in (-1,1):
+            # Draw the top of each cheek onto the bar beneath the sleeve,
+            # so the coarse mesh also stays connected when the sleeve drops out.
+            plates=[[p(1.775+k*(.022+dx-.061*(z-1.988)),y,z) for y,z in cheek]
+                    for dx in (-.003,.003)]
+            rings('Release cheek',plates,'Parker',True,0,False)
+        rod('Release pin',p(1.743,.024,2.033),p(1.807,.024,2.033),.009,'Titanium',12)
+        eye=[p(1.775,.014,1.995)]
+        eye.extend(p(1.775,.024-.017*cos(t),2.033+.017*sin(t)) for t in span(0,pi,10))
+        tube('Line eye',eye+[p(1.775,.034,1.995)],.0085,'Duck',9)
+        rod('Eye whipping',p(1.775,.024,1.984),p(1.775,.024,2.006),.019,'Duck',12,.0205)
+        for z in (1.991,1.998,2.005):
+            dimring('Binding',p(1.775,.024,z),Z,.0197,.0018,'Nylon',12)
         part('Bench'+side)
     part('Cabin')
 troop_fit()

@@ -33,6 +33,8 @@ namespace AH16N {
         Instrument ribbon;
         bool visorRequested,visorLive,badVisor,hooked;
         float ramp,lastStrip,skinTime;
+        int stripMode;
+        string stripAltitude;
         float OpticalMix=>Mathf.SmoothStep(0,1,ramp);
         int cycle;
         AeroPart leftShoe,rightShoe;
@@ -47,10 +49,11 @@ namespace AH16N {
             portShoe=new TraceRail(Surface("SkidL"));
             starboardShoe=new TraceRail(Surface("SkidR"));
             foreach(var t in a.GetComponentsInChildren<Transform>(true)){
-                if(t.name=="SkidL")leftShoe=t.GetComponent<AeroPart>();
-                if(t.name=="SkidR")rightShoe=t.GetComponent<AeroPart>();
-                if(!t.name.StartsWith("DAS ",StringComparison.Ordinal))continue;
-                int k=Array.IndexOf(station,t.name.Substring(4));
+                string label=t.name;
+                if(label=="SkidL")leftShoe=t.GetComponent<AeroPart>();
+                if(label=="SkidR")rightShoe=t.GetComponent<AeroPart>();
+                if(!label.StartsWith("DAS ",StringComparison.Ordinal))continue;
+                int k=Array.IndexOf(station,label.Substring(4));
                 if(k>=0){
                     lenses[k]=new Aperture{mount=t,owner=t.GetComponentInParent<UnitPart>()};
                     apertureAxes[k]=a.transform.InverseTransformDirection(t.forward);
@@ -120,7 +123,7 @@ namespace AH16N {
                 RenderPipelineManager.endCameraRendering+=EndHelmet;
                 hooked=true;
             }
-            ramp=0;lastStrip=0;cycle=5;
+            ramp=0;lastStrip=0;stripMode=-1;cycle=5;
             visorLive=true;
         }
         void CreateLens(int j){
@@ -148,32 +151,43 @@ namespace AH16N {
         void RefreshLens(){
             // Refresh the camera that best balances staleness with head direction.
             // Six renders per frame would unnecessarily multiply submission cost.
-            float best=-1;int pick=-1,active=0;
+            float best=-1,now=Time.unscaledTime;
+            int pick=-1,active=0,usableMask=0;
+            var forward=eye.transform.forward;
             for(int ix=0;ix<6;ix++){
                 int i=(cycle+ix)%6;var l=lenses[i];
-                if(l.camera)l.camera.enabled=false;
-                if(!l.usable||!l.camera)continue;
+                if(!l.usable)continue;
+                usableMask|=1<<i;
+                if(!l.camera)continue;
                 active++;
-                float heading=Mathf.Clamp01((V.Dot(l.mount.forward,eye.transform.forward)+.7f)/1.7f);
-                float score=(.35f+heading)*(Time.unscaledTime-l.sampled);
+                float heading=Mathf.Clamp01((V.Dot(l.mount.forward,forward)+.7f)/1.7f);
+                float score=(.35f+heading)*(now-l.sampled);
                 if(score>best){best=score;pick=i;}
             }
             if(active==0){StopHelmet();return;}
+            for(int i=0;i<6;i++){
+                var c=lenses[i].camera;
+                if(i!=pick&&c&&c.enabled)c.enabled=false;
+            }
             var target=lenses[pick];cycle=(pick+1)%6;
             target.camera.transform.SetPositionAndRotation(target.mount.position,target.mount.rotation);
-            target.camera.enabled=true;
-            if(Time.unscaledTime>lastStrip){
-                lastStrip=Time.unscaledTime+.063f;
-                ribbon.Clear();
+            if(!target.camera.enabled)target.camera.enabled=true;
+            if(now>lastStrip){
+                lastStrip=now+.063f;
+                bool imp=PlayerSettings.unitSystem==PlayerSettings.UnitSystem.Imperial;
+                float z=Mathf.Max(0,a.radarAlt)*(imp?3.28084f:1);
+                string altitude=z.ToString(z<10?"0.0":"0")+(imp?" FT":" M");
+                // The IR feeds remain live. Reuse only identical legend pixels.
+                int mode=usableMask|(goggles?64:0)|(active==6?128:0);
+                if(mode==stripMode&&altitude==stripAltitude)return;
                 ribbon.Rect(0,0,548,82,new Color32(3,10,14,181));
                 ribbon.Rect(0,0,6,82,active==6?ice:amber);
                 ribbon.Text(26,9,goggles?"DAS  NV":"DAS  IR",white,31);
-                for(int i=0;i<6;i++)ribbon.Rect(27+27*i,56,21,7,lenses[i].usable?ice:amber);
-                bool imp=PlayerSettings.unitSystem==PlayerSettings.UnitSystem.Imperial;
-                float z=Mathf.Max(0,a.radarAlt)*(imp?3.28084f:1);
+                for(int i=0;i<6;i++)ribbon.Rect(27+27*i,56,21,7,(usableMask&(1<<i))!=0?ice:amber);
                 ribbon.Mid(259,23,"AGL",ice,28);
-                ribbon.Right(526,19,z.ToString(z<10?"0.0":"0")+(imp?" FT":" M"),white,37);
+                ribbon.Right(526,19,altitude,white,37);
                 ribbon.Flush();
+                stripMode=mode;stripAltitude=altitude;
             }
         }
         void AbortHelmet(Exception e){

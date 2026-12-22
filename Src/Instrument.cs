@@ -8,6 +8,21 @@ namespace AH16N {
             green=RGB(105,249,159), white=RGB(230,248,240), amber=RGB(255,194,57), red=RGB(255,72,48),
             steel=RGB(18,47,55), sky=RGB(21,85,141), earth=RGB(117,68,38);
         public static Color32 RGB(byte r,byte g,byte b)=>new Color32(r,g,b,255);
+        // Reuse a small tile for large solid fills. Each destination still gets
+        // its original RGBA bytes, including alpha on the video aperture.
+        static readonly Color32[] blankTile=Tile(black),skyTile=Tile(sky),earthTile=Tile(earth),steelTile=Tile(steel);
+        static Color32[] Tile(Color32 c){
+            var tile=new Color32[480*16];
+            for(int i=0;i<tile.Length;i++)tile[i]=c;
+            return tile;
+        }
+        void Fill(int start,int count,Color32[] tile){
+            while(count>0){
+                int n=Math.Min(count,tile.Length);
+                Array.Copy(tile,0,pixels,start,n);
+                start+=n;count-=n;
+            }
+        }
         readonly MeshRenderer screen;
         readonly Texture2D tex;
         readonly Color32[] pixels;
@@ -16,6 +31,7 @@ namespace AH16N {
              feed=Shader.PropertyToID("_Feed"), window=Shader.PropertyToID("_Window"), region=Shader.PropertyToID("_Region");
         Texture video;
         Vector4 frame,uv;
+        internal bool ShowsVideo(Texture image)=>ReferenceEquals(video,image);
         public Instrument(MeshRenderer display,int w,int h){
             screen=display;width=w;height=h;
             pixels=new Color32[w*h];
@@ -37,8 +53,13 @@ namespace AH16N {
         internal static float brightness=1;
         public void Flush(){
             if(!tex)return;
-            tex.SetPixels32(pixels);tex.Apply(true,false);
-            if(!screen)return;
+            // RGBA32 and Color32 have the same four-byte layout. Copy mip zero
+            // directly, then let Unity generate the identical filtered mip chain.
+            tex.SetPixelData(pixels,0);tex.Apply(true,false);
+            BindSurface();
+        }
+        public void BindSurface(){
+            if(!screen||!tex)return;
             props.Clear();
             props.SetTexture(map,tex);props.SetColor(tint,new Color(brightness,brightness,brightness,1));
             if(video){props.SetTexture(feed,video);props.SetVector(window,frame);props.SetVector(region,uv);}
@@ -47,12 +68,30 @@ namespace AH16N {
         }
         public void Clear(){
             video=null;
-            for(int i=0;i<pixels.Length;i++)pixels[i]=black;
+            Fill(0,pixels.Length,blankTile);
+        }
+        // The next drawing operation replaces every pixel in [top,bottom).
+        // Display rows run from the top, texture memory starts at the bottom.
+        internal void ClearOutsideRows(int top,int bottom){
+            video=null;
+            Fill(0,(height-bottom)*width,blankTile);
+            Fill((height-top)*width,top*width,blankTile);
         }
         public void Rect(int x,int y,int w,int h,Color32 c){
             int right=Math.Min(x+w,width),top=Math.Max(y,0),bottom=Math.Min(y+h,height);
             x=Math.Max(0,x);int len=right-x;
-            if(len<=0)return;
+            if(len<=0||bottom<=top)return;
+            if(len==width){
+                int start=(height-bottom)*width,count=len*(bottom-top);
+                if(c.a==0&&c.r==0&&c.g==0&&c.b==0){
+                    Array.Clear(pixels,start,count);
+                    return;
+                }
+                if(c.r==steel.r&&c.g==steel.g&&c.b==steel.b&&c.a==steel.a){
+                    Fill(start,count,steelTile);
+                    return;
+                }
+            }
             for(int j=top;j<bottom;j++){
                 int p=(height-1-j)*width+x;
                 for(int i=p;i<p+len;i++)pixels[i]=c;
@@ -80,6 +119,14 @@ namespace AH16N {
             for(int y=84;y<332;y++){
                 float h=(y-mid)*co-d-240*si;
                 int q=(height-y-1)*width;
+                // Uniform rows need no per-pixel horizon test. Keep the
+                // original stepping near the boundary (480 float additions
+                // below magnitude 1200 accumulate under 0.03 of error).
+                if(width==480){
+                    float last=h+479*si;
+                    if(h<-1.75f&&last<-1.75f){Array.Copy(skyTile,0,pixels,q,width);continue;}
+                    if(h>1.75f&&last>1.75f){Array.Copy(earthTile,0,pixels,q,width);continue;}
+                }
                 for(int x=0;x<width;x++,h+=si)pixels[q+x]=h<-1.65f?sky:h>1.65f?earth:white;
             }
             for(int n=-17;n<=17;n++){
@@ -94,7 +141,7 @@ namespace AH16N {
                     Line(x+co*u,y-si*u,x+co*inner,y-si*inner,white,3);
                     if(half==38){
                         int yp=Mathf.RoundToInt(y-53*j*si)-8;
-                        if(yp>=86&&yp<312)Mid(Mathf.RoundToInt(x+j*53*co),yp,Math.Abs(n*5).ToString(),white,15);
+                        if(yp>=86&&yp<312)Mid(Mathf.RoundToInt(x+j*53*co),yp,Digits(Math.Abs(n*5)),white,15);
                     }
                 }
             }

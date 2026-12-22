@@ -22,13 +22,15 @@ namespace AH16N {
     // Private single-player station. Pilots remain game-owned, with their
     // original faction, damage state and mission identity, until Capture.
     [DefaultExecutionOrder(72)]
-    internal sealed class RescueWinch:MonoBehaviour {
+    internal sealed partial class RescueWinch:MonoBehaviour {
         internal const string Key="AH16N_Rescue";
         enum Phase { Docked,Lowering,Ready,Approach,Board,Raise,Transfer,Recall }
         Phase state;
         Aircraft air;
         GameObject mount;
         WeaponManager manager;
+        WeaponInfo checkedInfo;
+        bool hoistInfo;
         internal Transform davit,box;
         internal RescueCable cable;
         internal RescuePilot rider;
@@ -97,10 +99,21 @@ namespace AH16N {
         }
         bool Live=>Equipped&&air.rb&&!air.disabled&&air.IsServer&&air.LocalSim&&!air.simplePhysics&&!air.rb.isKinematic;
         void Enter(Phase next){state=next;timer=0;if(next==Phase.Docked){wake?.Dispose();wake=null;}}
-        void Trigger(){
-            if(!Live||!manager||!GameManager.IsLocalAircraft(air))return;
+        bool HoistSelected(){
             var station=manager.currentWeaponStation;
-            if(station==null||!station.WeaponInfo||station.WeaponInfo.name!="AH16N_HoistInfo")return;
+            if(station==null)return false;
+            var info=station.WeaponInfo;
+            if(!info)return false;
+            // WeaponInfo definitions are assets. Recheck when the selected
+            // definition changes without materializing its name every HUD frame.
+            if(!ReferenceEquals(info,checkedInfo)){
+                checkedInfo=info;
+                hoistInfo=info.name=="AH16N_HoistInfo";
+            }
+            return hoistInfo;
+        }
+        void Trigger(){
+            if(!Live||!manager||!GameManager.IsLocalAircraft(air)||!HoistSelected())return;
             float elapsed=Time.time-lastFire;lastFire=Time.time;
             if(elapsed<.28f)return;
             if(state==Phase.Docked){
@@ -160,18 +173,24 @@ namespace AH16N {
                     if(slow>.16f&&timer<1.14f){
                         ReleasePilot();nextSearch=Time.time+1;Enter(Phase.Lowering);break;
                     }
-                    if(timer>=RescuePilot.SeatTime){Enter(Phase.Raise);Notify("Pilot secured   /   Winching in");}
+                    if(timer>=RescuePilot.SeatTime&&rider.InBasket){
+                        Enter(Phase.Raise);Notify("Pilot secured   /   Winching in");
+                    }else if(timer>RescuePilot.SeatTime+2){
+                        ReleasePilot();Enter(Phase.Recall);Notify("Boarding interrupted   /   Basket returning");
+                    }
                     break;
                 case Phase.Raise:
                     if(cable.Paid<=RescueCable.Dock+.006f)Enter(Phase.Transfer);
                     break;
                 case Phase.Transfer:
-                    if(timer>=RescuePilot.MoveTime){
+                    if(timer>=RescuePilot.MoveTime&&rider.InBasket&&rider.EnteredCabin){
                         if(rider.Complete(air)){
                             Saved++;hold=Time.time+3;Notify("Pilot rescued");
                             LittleOwl.Log.LogInfo("Rescue complete through PilotDismounted.Capture. Aboard "+Saved);
                         }else ReleasePilot();
                         rider=null;weight=0;cable.Park();Enter(Phase.Docked);
+                    }else if(timer>RescuePilot.MoveTime+2){
+                        Cancel();Notify("Transfer interrupted");
                     }
                     break;
                 case Phase.Recall:
@@ -182,20 +201,22 @@ namespace AH16N {
         void LateUpdate(){
             if(!Equipped){if(active)Remove();return;}
             foreach(var plate in plates)if(plate&&plate.enabled)plate.enabled=false;
-            if(state==Phase.Docked)return;
+            if(state==Phase.Docked){UpdateGuide();return;}
             cable.Draw();
             if(rider!=null&&rider.Valid){
                 float renderTime=Max(0,timer-Time.fixedDeltaTime+Clamp(Time.time-Time.fixedTime,0,Time.fixedDeltaTime));
                 float seat=state==Phase.Approach?0:state==Phase.Board?Clamp01(renderTime/RescuePilot.SeatTime):1;
                 rider.Animate(air,box,seat,state==Phase.Transfer?Clamp01(renderTime/RescuePilot.MoveTime):0);
             }
+            UpdateGuide();
             if(wake==null&&cable.Draft>0)wake=new RescueWake();
             var swimmer=rider!=null&&rider.Water&&rider.Valid?rider:null;
             wake?.Update(box,cable.Draft,swimmer?.LeftWrist,swimmer?.RightWrist,swimmer?.Pelvis,swimmer?.Swimming??0);
         }
-        void OnDisable(){if(active)Cancel();}
+        void OnDisable(){ReleaseGuide();if(active)Cancel();}
         void OnDestroy(){Remove();}
         internal void Remove(){
+            ReleaseGuide();
             if(!active)return;
             active=false;
             if(manager)manager.OnStationFiring-=Trigger;
@@ -207,7 +228,7 @@ namespace AH16N {
             foreach(var child in hidden)if(child)child.SetActive(true);
             foreach(var plate in plates)if(plate)plate.enabled=true;
             hidden.Clear();plates.Clear();
-            manager=null;mount=null;air=null;
+            checkedInfo=null;manager=null;mount=null;air=null;
             enabled=false;
         }
     }

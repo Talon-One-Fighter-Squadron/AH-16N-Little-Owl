@@ -73,7 +73,7 @@ namespace AH16N {
             Fit(chosen,heading,Rider.Size(seat));
             toSlope=restPlane;newLift=floorLift;
             stepCount++;firstSet=true;
-            span=1.06f+Max(.42f,stepLength/1.319f,angle/95f)+.051f*(seat%3);
+            span=1.06f+Max(Max(.42f,stepLength/1.319f),angle/95f)+.051f*(seat%3);
             PlanFeet(Rider.Size(seat));
             nextStep=Time.time+span+9.63f+6.7f*Abs(Sin(stepCount*.729f+seat*4.724f));
             return true;
@@ -115,7 +115,7 @@ namespace AH16N {
                 slope=Q.Slerp(Q.Slerp(fromSlope,toSlope,d),facing,1-kneel);
                 lift=Lerp(oldLift,newLift,d);
                 ankleL=V.Lerp(oldLeft,leftAnkle,d);ankleR=V.Lerp(oldRight,rightAnkle,d);
-                steps=d*Max(.93f,stepLength/.896f,Q.Angle(fromHeading,toHeading)/102f);
+                steps=d*Max(Max(.93f,stepLength/.896f),Q.Angle(fromHeading,toHeading)/102f);
                 weight=Sin(PI*t);
                 transform.SetPositionAndRotation(ground+V.up*.645f,facing);
                 if(body){

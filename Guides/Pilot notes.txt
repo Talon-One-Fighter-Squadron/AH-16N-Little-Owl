@@ -1,19 +1,38 @@
 AH-16N LITTLE OWL
 Pilot notes for Nuclear Option 0.35
 
-Rescue and transport  /  v1.0.6
+Rescue and transport  /  v1.0.7.4
 
 HOIST
-Choose Rescue or fit Rescue basket under Cabin. Select HOIST, hover
-over a friendly downed pilot and tap Fire to lower the basket. Stay
-well inside the 24 m cable limit. Let the basket settle on the ground
-or float on the water. Keep it near the pilot and hold the hover.
+Choose Rescue or fit Rescue basket under Cabin. Select HOIST in the
+cockpit. The guide appears within 40 m horizontally of a friendly
+downed pilot or when lowering the basket. No target lock is needed.
+
+Up is forward. Fly toward the large diamond to centre the pilot under
+the right-side hoist. Smaller diamonds mark other friendly pilots.
+The distance is horizontal. The pickup circle is 13 m on land and
+10 m in water. REPOSITION means the pilot needs a clearer route.
+If the basket is already down, keep it still while the pilot approaches.
+
+With the cable out, OUT OF RANGE marks the bearing of the nearest
+friendly survivor beyond the 40 m rings, up to 500 m. Read the range
+beside PILOT. Move closer before attempting a pickup. NONE IN 40 M
+refers to the area around the basket. A pilot can stay in the water
+for longer than 35 seconds and still be picked up.
+
+Hold steady. When FIRE TO LOWER appears, tap Fire. Stay within the
+24 m cable limit. The centre now follows the basket as it swings.
+Let the basket settle on the ground or float on the water. Hold the
+hover until the pilot boards and the guide clears.
 TOO HIGH means the basket cannot reach the surface. Lower the aircraft
 until the display reads AFLOAT or ON GROUND.
 
-The pilot walks or swims to the basket. The lift starts automatically
-once the pilot gets in. Allow room for the heavier load to swing.
-Wait for the transfer into the cabin before flying away. To recall an
+The rings move and resize to clear the instrument panel as you zoom.
+Their range stays at 40 m. When BOARDING appears and the rings clear,
+the pilot is climbing in. Hold steady. Pilot secured / Winching in
+confirms they are in the basket and the automatic lift has started.
+Allow room for the heavier load to swing. Wait for Pilot rescued and
+the SAVED count to increase before flying away. To recall an
 empty basket, tap Fire again before the pilot boards. Once stowed,
 tap Fire to lower it for the next pickup.
 

@@ -6,10 +6,19 @@ namespace AH16N {
     // A compact single-stroke aviation alphabet with tabular digits. Vector
     // paths use a 6 by 10 cap grid. Cache coverage per cap height, once.
     internal sealed partial class Instrument {
+        struct Ink {
+            internal short x,y;
+            internal byte alpha;
+        }
         sealed class Cell {
             internal int w,h;
-            internal byte[] a;
+            internal Ink[] points;
         }
+        // Avoid formatting the same small non-negative readouts every frame.
+        static readonly string[] digits=new string[1024],headings=new string[360];
+        internal static string Digits(int n)=>(uint)n<(uint)digits.Length?
+            digits[n]??(digits[n]=n.ToString()):n.ToString();
+        internal static string HeadingText(int n)=>headings[n]??(headings[n]=n.ToString("000"));
         static readonly Dictionary<char,string> strokes=new Dictionary<char,string> {
             ['0']="20110208192A4A596862514020 1852", ['1']="03202A 0A5A",
             ['2']="02012040516264090A6A", ['3']="00602444556668594A1A09",
@@ -43,7 +52,7 @@ namespace AH16N {
             if(letters.TryGetValue(token,out var cell))return cell;
             if(!strokes.TryGetValue(key,out var d))d="";
             int w=Pitch(h);
-            cell=letters[token]=new Cell{w=w,h=h,a=new byte[w*h]};
+            var coverage=new byte[w*h];
             float r=Math.Max(.85f,h*.068f);
             float px=(w-1-2*r)/6f,py=(h-1-2*r)/10f;
             foreach(var run in d.Split(' ')){
@@ -58,30 +67,40 @@ namespace AH16N {
                         float u=x-x0-dx*t,v=y-y0-dy*t;
                         int j=y*w+x;
                         float value=Mathf.Clamp01(.54f+r-Mathf.Sqrt(u*u+v*v))*255f;
-                        if(value>cell.a[j])cell.a[j]=(byte)value;
+                        if(value>coverage[j])coverage[j]=(byte)value;
                     }
                 }
             }
-            return cell;
+            // Keep exactly the pixels that participate in blending. Glyphs
+            // are immutable once rasterised, irrespective of the panel width.
+            int count=0;
+            for(int j=0;j<coverage.Length;j++)if(coverage[j]>3)count++;
+            var points=new Ink[count];
+            int next=0;
+            for(int j=0;j<coverage.Length;j++)if(coverage[j]>3)
+                points[next++]=new Ink{x=(short)(j%w),y=(short)(j/w),alpha=coverage[j]};
+            return letters[token]=new Cell{w=w,h=h,points=points};
         }
         public void Text(int x,int y,string s,Color32 color,int size=18,int align=0){
             if(string.IsNullOrEmpty(s))return;
             size=Math.Max(7,size);
             if(align!=0)x-=(Width(s,size)*align)>>1;
             foreach(char c in s){
+                if(c==' '){x+=Pitch(size);continue;}
                 var g=Glyph(c,size);
-                if(c!=' ')for(int j=Math.Max(0,-y);j<Math.Min(g.h,height-y);j++){
-                    int offset=(height-1-j-y)*width+x;
-                    for(int i=Math.Max(0,-x);i<Math.Min(g.w,width-x);i++){
-                        byte alpha=g.a[j*g.w+i];
-                        if(alpha>=252)pixels[offset+i]=color;
-                        else if(alpha>3){
-                            var bg=pixels[offset+i];
-                            pixels[offset+i]=new Color32(
-                                (byte)(bg.r+(((color.r-bg.r)*alpha)>>8)),
-                                (byte)(bg.g+(((color.g-bg.g)*alpha)>>8)),
-                                (byte)(bg.b+(((color.b-bg.b)*alpha)>>8)),255);
-                        }
+                bool clipped=x<0||y<0||x+g.w>width||y+g.h>height;
+                int origin=(height-1-y)*width+x;
+                foreach(var p in g.points){
+                    if(clipped&&((uint)(x+p.x)>=(uint)width||(uint)(y+p.y)>=(uint)height))continue;
+                    int i=origin+p.x-p.y*width;
+                    byte alpha=p.alpha;
+                    if(alpha>=252)pixels[i]=color;
+                    else{
+                        var bg=pixels[i];
+                        pixels[i]=new Color32(
+                            (byte)(bg.r+(((color.r-bg.r)*alpha)>>8)),
+                            (byte)(bg.g+(((color.g-bg.g)*alpha)>>8)),
+                            (byte)(bg.b+(((color.b-bg.b)*alpha)>>8)),255);
                     }
                 }
                 x+=g.w;

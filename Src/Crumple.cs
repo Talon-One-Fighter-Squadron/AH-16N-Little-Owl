@@ -1,6 +1,8 @@
 using UnityEngine;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
+using Timer=System.Diagnostics.Stopwatch;
 using V=UnityEngine.Vector3;
 
 namespace AH16N {
@@ -37,6 +39,65 @@ namespace AH16N {
             return n-Mathf.Floor(n);
         }
         Material tornAlloy;
+        // Damage callbacks run serially on the Unity main thread. Only the final
+        // private mesh belongs to the wreck. Reuse all staging storage across hits.
+        static class DentBuffer {
+            internal static readonly List<V> points=new List<V>(),before=new List<V>(),after=new List<V>();
+            internal static readonly List<int> indices=new List<int>(),alloy=new List<int>();
+            internal static float[] load=Array.Empty<float>(),strain=Array.Empty<float>();
+            internal static V[] output=Array.Empty<V>();
+            internal static readonly int lanes=Math.Max(1,Math.Min(6,Environment.ProcessorCount/2));
+            internal static readonly float[] peaks=new float[lanes];
+            static bool prepared;
+            internal static void Prepare(){
+                if(prepared)return;
+                prepared=true;
+                // Reserve reusable storage on initial cockpit load, not first contact.
+                Size(36000);
+                // Let Mono initialize the parallel loop off the render thread.
+                // This touches neither the live scratch arrays nor any Unity object.
+                int n=lanes;
+                if(n>1)Task.Run(()=>Parallel.For(0,n,_=>{}));
+            }
+            internal static void Size(int size){
+                if(load.Length>=size)return;
+                int capacity=Mathf.NextPowerOfTwo(size);
+                load=new float[capacity];strain=new float[capacity];
+                output=new V[capacity];
+                points.Capacity=before.Capacity=after.Capacity=capacity;
+            }
+        }
+        // A hit updates positions, tears, material assignments and normals immediately.
+        // Keep the existing tangent basis while the engine rebuilds the final ones.
+        // Only normal-mapped materials consume tangents. Always service the visible
+        // meshes first and drain the queue even after the pilot loses the aircraft.
+        readonly List<Mesh> relight=new List<Mesh>(16);
+        int lastFoldFrame=-1;
+        int deferredLighting;
+        readonly List<Material> damageMaterials=new List<Material>(16);
+        void QueueRelight(MeshRenderer skin,Mesh mesh){
+            lastFoldFrame=Time.frameCount;
+            skin.GetSharedMaterials(damageMaterials);
+            foreach(var material in damageMaterials){
+                if(!material||!material.IsKeywordEnabled("_NORMALMAP"))continue;
+                if(skin.isVisible)relight.Insert(0,mesh);else relight.Add(mesh);
+                break;
+            }
+            damageMaterials.Clear();
+        }
+        void FinishLighting(){
+            if(relight.Count==0){deferredLighting=0;return;}
+            // Avoid adding another large native operation to a busy impact frame.
+            // Bound starvation under sustained damage.
+            if(lastFoldFrame==Time.frameCount&&deferredLighting++<3)return;
+            deferredLighting=0;
+            long start=Timer.GetTimestamp();
+            do{
+                var mesh=relight[0];
+                relight.RemoveAt(0);
+                if(mesh)mesh.RecalculateTangents();
+            }while(relight.Count>0&&Timer.GetTimestamp()-start<Timer.Frequency/700);
+        }
         Material Alloy(){
             if(!tornAlloy){
                 var t=Shader.Find("Universal Render Pipeline/Lit");
@@ -88,21 +149,29 @@ namespace AH16N {
                 var f=skin.GetComponent<MeshFilter>();
                 if(!f||!f.sharedMesh||!f.sharedMesh.isReadable)return;
                 var matrix=piece.reference*piece.part.transform.worldToLocalMatrix*skin.transform.localToWorldMatrix;
-                V o=matrix.MultiplyPoint3x4(V.zero);
                 var back=matrix.inverse;
-                // Only deform after damage. Never edit the shared asset of a second aircraft.
-                var mesh=f.mesh;fractures.Add(mesh);
-                var pts=mesh.vertices;
-                var field=new float[pts.Length];
-                var mask=new float[pts.Length];
-                var old=mesh.normals;
+                var source=f.sharedMesh;
+                int count=source.vertexCount;
+                DentBuffer.Size(count);
+                var pts=DentBuffer.points;
+                source.GetVertices(pts);
+                var field=DentBuffer.load;
+                var mask=DentBuffer.strain;
+                var output=DentBuffer.output;
+                int lanes=Math.Min(DentBuffer.lanes,Math.Max(1,count/3800));
+                float sideOffset=piece.side;
                 float inv=1f/(radius*radius);
-                for(int j=0;j<pts.Length;j++){
+                // Workers only see numeric snapshots. Every vertex has one writer.
+                // The main thread joins before editing any Unity object or reusing scratch.
+                void FoldRange(int lane){
+                  int start=count*lane/lanes,end=count*(lane+1)/lanes;
+                  float peak=-1;
+                  for(int j=start;j<end;j++){
                     V v=matrix.MultiplyPoint3x4(pts[j]);
                     V d=v-point;
                     float u=V.Dot(d,r),w=V.Dot(d,q),a=V.Dot(d,axis);
                     float d2=(u*u+w*w+.62f*a*a)*inv;
-                    if(d2>=1f)continue;
+                    if(d2>=1f){output[j]=pts[j];field[j]=mask[j]=0;continue;}
                     float m=1f-d2;
                     m=m*m*(3-2*m);
                     float sharp=u+.277f*w+.021f*Mathf.Sin(11.8f*w+bias);
@@ -112,34 +181,51 @@ namespace AH16N {
                     V displacement=axis*(f0*depth*(.76f+.275f*buckle+.105f*shred));
                     displacement+=q*(f0*depth*.168f*Mathf.Sin(8.6f*w+2.3f*bias));
                     displacement+=r*(f0*depth*(.064f*shred-.219f*u/radius));
-                    if(post)displacement.x+=piece.side*f0*.108f*buckle;
+                    if(post)displacement.x+=sideOffset*f0*.108f*buckle;
                     if(pad)displacement.y+=f0*.048f*(1-.5f*Mathf.Cos(12.8f*v.z));
-                    pts[j]=back.MultiplyPoint3x4(v+displacement);
+                    output[j]=back.MultiplyPoint3x4(v+displacement);
                     field[j]=f0;
                     mask[j]=f0*(.63f+.341f*buckle+.205f*shred);
+                    if(mask[j]>peak)peak=mask[j];
+                  }
+                  DentBuffer.peaks[lane]=peak;
                 }
-                mesh.vertices=pts;
+                if(lanes==1)FoldRange(0);else Parallel.For(0,lanes,FoldRange);
+                float strongest=-1;
+                for(int j=0;j<lanes;j++)strongest=Math.Max(strongest,DentBuffer.peaks[j]);
+                // Do not clone, upload or regenerate an entirely untouched skin.
+                if(strongest<0)return;
+                var old=DentBuffer.before;
+                source.GetNormals(old);
+                var mesh=f.mesh;fractures.Add(mesh);
+                mesh.SetVertices(output,0,count);
                 bool tear=piece.detached&&(window||cover||pad||tube||bow||id=="Cowl");
-                var metal=new List<int>();
+                var metal=DentBuffer.alloy;
+                metal.Clear();
                 int slots=mesh.subMeshCount;
-                for(int m=0;m<slots;m++){
-                    var faces=mesh.GetTriangles(m);
+                // Fuzz is in [0,1). No triangle below these conservative bounds
+                // can exceed .7 - .239 (alloy) or .15 (torn glass).
+                float floor=window?.149f:.460f;
+                if(strongest>=floor&&(!window||tear))for(int m=0;m<slots;m++){
+                    var faces=DentBuffer.indices;
+                    mesh.GetTriangles(faces,m);
                     int retained=0;
-                    for(int j=0;j<faces.Length;j+=3){
+                    for(int j=0;j<faces.Count;j+=3){
                         int a=faces[j],b=faces[j+1],c=faces[j+2];
-                        float local=(field[a]+field[b]+field[c])/3;
                         float stress=(mask[a]+mask[b]+mask[c])/3;
-                        float fuzz=Hash(j+33.17f*bias);
-                        // A cracked pane retains scalloped edges along the seal. Folded sheet
-                        // tears only at a hard crease. A few scraped faces reveal base alloy.
-                        if(tear&&((window&&local>.16f&&stress>.15f+fuzz*.085f)||
-                            (!window&&local>.5f&&stress>.635f+.079f*fuzz)))continue;
-                        if(!window&&stress>.364f&&stress+.239f*fuzz>.7f&&fuzz>.577f&&Alloy()){
-                            metal.Add(a);metal.Add(b);metal.Add(c);continue;
+                        if(stress>=floor){
+                            float local=(field[a]+field[b]+field[c])/3;
+                            float fuzz=Hash(j+33.17f*bias);
+                            if(tear&&((window&&local>.16f&&stress>.15f+fuzz*.085f)||
+                                (!window&&local>.5f&&stress>.635f+.079f*fuzz)))continue;
+                            if(!window&&stress>.364f&&stress+.239f*fuzz>.7f&&fuzz>.577f&&Alloy()){
+                                metal.Add(a);metal.Add(b);metal.Add(c);continue;
+                            }
                         }
-                        faces[retained++]=a;faces[retained++]=b;faces[retained++]=c;
+                        if(retained!=j){faces[retained]=a;faces[retained+1]=b;faces[retained+2]=c;}
+                        retained+=3;
                     }
-                    if(retained!=faces.Length)mesh.SetTriangles(faces,0,retained,m,false);
+                    if(retained!=faces.Count)mesh.SetTriangles(faces,0,retained,m,false);
                 }
                 if(metal.Count>0){
                     var materials=skin.sharedMaterials;
@@ -150,12 +236,19 @@ namespace AH16N {
                     skin.sharedMaterials=materials;
                 }
                 mesh.RecalculateBounds();mesh.RecalculateNormals();
-                var now=mesh.normals;
-                if(now.Length==old.Length){
-                    for(int i=0;i<now.Length;i++)now[i]=V.Lerp(old[i],now[i],Mathf.Min(1,field[i]*2)).normalized;
-                    mesh.normals=now;
+                var now=DentBuffer.after;
+                mesh.GetNormals(now);
+                if(now.Count==old.Count&&now.Count==count){
+                    void BlendRange(int lane){
+                        int start=count*lane/lanes,end=count*(lane+1)/lanes;
+                        for(int i=start;i<end;i++){
+                            output[i]=field[i]==0?old[i].normalized:V.Lerp(old[i],now[i],Mathf.Min(1,field[i]*2)).normalized;
+                        }
+                    }
+                    if(lanes==1)BlendRange(0);else Parallel.For(0,lanes,BlendRange);
+                    mesh.SetNormals(output,0,count);
                 }
-                mesh.RecalculateTangents();
+                QueueRelight(skin,mesh);
             }
         }
     }

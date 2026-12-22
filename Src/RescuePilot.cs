@@ -3,19 +3,37 @@ using HarmonyLib;
 using static UnityEngine.Mathf;
 using Q=UnityEngine.Quaternion;
 using V=UnityEngine.Vector3;
-using U=UnityEngine.Object;
+using System.Collections.Generic;
 namespace AH16N {
+    public sealed partial class LittleOwl {
+        // Native unit registration covers ejections and save restores. A
+        // sleeping pilot stays registered until the game retires the unit.
+        internal static readonly List<PilotDismounted> Pilots=new List<PilotDismounted>(16);
+        static void PilotRegistered(Unit __0){
+            if(__0 is PilotDismounted p&&!Pilots.Contains(p))Pilots.Add(p);
+        }
+        static void PilotRemoved(Unit unit){
+            if(unit is PilotDismounted p)Pilots.Remove(p);
+        }
+        static void ForgetPilots(){Pilots.Clear();}
+    }
     // Animate the pilot who is actually down. No duplicate unit or copied mesh.
     internal sealed partial class RescuePilot {
         internal const float SeatTime=2.74f,MoveTime=3.45f;
-        static readonly System.Reflection.FieldInfo waterFlag=AccessTools.Field(typeof(PilotDismounted),"inWater"),
-            previousVelocity=AccessTools.Field(typeof(PilotDismounted),"velocityPrev"),
-            caught=AccessTools.Field(typeof(PilotDismounted),"captured"),landed=AccessTools.Field(typeof(PilotDismounted),"landedTime");
+        static readonly System.Reflection.FieldInfo previousVelocity=AccessTools.Field(typeof(PilotDismounted),"velocityPrev");
+        static readonly AccessTools.FieldRef<PilotDismounted,bool> waterFlag=AccessTools.FieldRefAccess<PilotDismounted,bool>("inWater"),
+            caught=AccessTools.FieldRefAccess<PilotDismounted,bool>("captured");
+        static readonly AccessTools.FieldRef<PilotDismounted,float> landed=AccessTools.FieldRefAccess<PilotDismounted,float>("landedTime");
         readonly Aircraft owner;
         internal readonly PilotDismounted p;
         internal readonly bool Water;
         internal readonly float Mass;
         internal bool AtSide {get;private set;}
+        // A completed animation must belong to this particular survivor.
+        // An empty recall, a release mid-swim or a skipped seating pose
+        // cannot be treated as a handoff just because the cable is docked.
+        internal bool InBasket {get;private set;}
+        internal bool EnteredCabin {get;private set;}
         readonly float side;
         readonly PilotDismounted.PilotState oldPose;
         readonly Transform hip,chest,neck;
@@ -37,9 +55,9 @@ namespace AH16N {
         V walkingVelocity;
         float step,lastTick,aboard;
         bool owned;
-        bool Captured=>caught?.GetValue(p) is bool b&&b;
+        bool Captured=>caught(p);
         internal bool Valid=>owned&&p&&p.rb&&!p.disabled&&p.IsServer&&p.animationState!=PilotDismounted.PilotState.dead&&
-            owner&&owner.NetworkHQ==p.NetworkHQ&&p.IsSlung()&&!Captured;
+            owner&&owner.NetworkHQ==p.NetworkHQ&&p.IsSlung()&&!HandedOff;
         static float Ease(float x,float a,float b)=>SmoothStep(0,1,InverseLerp(a,b,x));
         static V Flat(V v)=>new V(v.x,0,v.z);
         static V Edge(V origin,Q q,float dir)=>origin+Flat(q*new V(dir*.681f,0,-.131f));
@@ -62,23 +80,39 @@ namespace AH16N {
             }
             return Abs(last.y-dest.y)<.51f;
         }
+        // After 35 s the game parks landed pilots (including swimmers) by
+        // switching off their physics and Behaviour. Unit.disabled means
+        // a casualty, Behaviour.enabled alone cannot tell us that.
+        internal static bool Available(Aircraft a,PilotDismounted pilot){
+            return pilot&&pilot.gameObject.activeInHierarchy&&(pilot.enabled||pilot.NetworkisKinematic)&&
+                pilot.rb&&!pilot.disabled&&pilot.IsServer&&a.NetworkHQ&&pilot.NetworkHQ==a.NetworkHQ&&
+                !pilot.IsSlung()&&pilot.NetworkunitState!=Unit.UnitState.Returned&&
+                pilot.animationState!=PilotDismounted.PilotState.dead&&!caught(pilot);
+        }
+        internal static bool Eligible(Aircraft a,PilotDismounted pilot,out bool afloat){
+            afloat=false;
+            if(!Available(a,pilot))return false;
+            afloat=waterFlag(pilot);
+            if(afloat)return true;
+            bool down=landed(pilot)>0;
+            return (down||pilot.animationState==PilotDismounted.PilotState.landing)&&Abs(pilot.rb.linearVelocity.y)<=2.75f;
+        }
+        internal static float PickupReach(bool water)=>water?10:13;
+        internal static bool PathToBasket(V pos,V bottom,Q orientation,bool water,out float side,out V start){
+            V delta=pos-bottom;
+            side=V.Dot(delta,orientation*V.right)>=0?1:-1;
+            start=default;
+            return Abs(delta.y)<=1.8f&&Clear(pos,Edge(bottom,orientation,side),water,out start);
+        }
         internal static RescuePilot Find(Aircraft a,V bottom,bool water,Q orientation){
             if(!a.NetworkHQ||!a.IsServer)return null;
-            float best=water?10:13;PilotDismounted chosen=null;
+            float best=PickupReach(water);PilotDismounted chosen=null;
             V aim=default;float dir=1;
-            foreach(var pilot in U.FindObjectsByType<PilotDismounted>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
-                if(!pilot||!pilot.rb||pilot.disabled||!pilot.IsServer||pilot.NetworkHQ!=a.NetworkHQ||
-                   pilot.IsSlung()||pilot.animationState==PilotDismounted.PilotState.dead||
-                   (caught?.GetValue(pilot) is bool c&&c))continue;
+            foreach(var pilot in LittleOwl.Pilots){
+                if(!pilot||!pilot.rb)continue;
                 V pos=pilot.rb.position,delta=pos-bottom;
                 float d=Flat(delta).magnitude;
-                if(d>best||Abs(delta.y)>1.8f)continue;
-                bool afloat=waterFlag?.GetValue(pilot) is bool b&&b;
-                bool down=landed?.GetValue(pilot) is float t&&t>0;
-                if(!down&&!afloat&&pilot.animationState!=PilotDismounted.PilotState.landing)continue;
-                if(Abs(pilot.rb.linearVelocity.y)>2.75f&&!afloat)continue;
-                float s=V.Dot(delta,orientation*V.right)>=0?1:-1;
-                if(!Clear(pos,Edge(bottom,orientation,s),water,out V start))continue;
+                if(d>best||!Eligible(a,pilot,out _)||!PathToBasket(pos,bottom,orientation,water,out float s,out V start))continue;
                 chosen=pilot;dir=s;best=d;aim=start;
             }
             if(!chosen)return null;
@@ -91,7 +125,14 @@ namespace AH16N {
             wasKinematic=p.NetworkisKinematic;
             anim=p.GetComponentInChildren<Animator>(true);
             var nodes=p.GetComponentsInChildren<Transform>(true);
-            Transform Joint(string name)=>System.Array.Find(nodes,t=>t.name==name);
+            // Get each native name once, preserving the first match from the
+            // original hierarchy scan even when the pilot has duplicate names.
+            var names=new string[nodes.Length];
+            for(int i=0;i<nodes.Length;i++)names[i]=nodes[i].name;
+            Transform Joint(string name){
+                int i=System.Array.IndexOf(names,name);
+                return i>=0?nodes[i]:null;
+            }
             hip=Joint("pelvis");chest=Joint("chest");neck=Joint("neck");
             if(!hip||!chest||!neck)return;
             hipHome=hip.localPosition;
@@ -162,7 +203,7 @@ namespace AH16N {
             Q face=Q.Slerp(last.face,walk.face,f);
             float phase=Lerp(last.phase,walk.phase,f);
             float gait=Lerp(last.gait,walk.gait,f)*(1-Ease(u,0,.19f));
-            float blend=Ease(Lerp(last.time,walk.time,f),0,.51f);
+            float blend=Max(Ease(Lerp(last.time,walk.time,f),0,.51f),Ease(u,0,.2f));
             float distance=Flat(Edge(box.position,box.rotation,side)-here).magnitude;
             float cycle=Repeat(phase/(2*PI),1);
             float stroke=Water?Ease(distance,.13f,.94f)*Ease(Lerp(last.time,walk.time,f),0,.61f)*(1-Ease(u,0,.08f)):0;
@@ -251,17 +292,22 @@ namespace AH16N {
                 arms[i].Reach(hand,home,elbow,home*palmVector,blend,k);
             }
             SetCabinFade(Ease(exit,.859f,.993f));
-        }
-        internal bool Complete(Aircraft a){
-            if(!Valid||!a||!a.IsServer||!a.NetworkHQ||p.NetworkHQ!=a.NetworkHQ)return false;
-            p.Capture(a);ClearCabinFade();owned=false;
-            return true;
+            if(AtSide&&exit==0&&u>=.90f&&(hip.position-seat).sqrMagnitude<.12f*.12f)InBasket=true;
+            if(InBasket&&exit>=.93f&&(craft.InverseTransformPoint(hip.position)-Path(weightShift,1)).sqrMagnitude<.40f*.40f)EnteredCabin=true;
         }
         internal void Release(V inherited){
+            // An airbase can return the pilot while our boarding animation
+            // is running. The game keeps that object for two more seconds.
+            if(owned&&p&&HandedOff){
+                if(!p.disabled&&p.NetworkunitState!=Unit.UnitState.Returned)
+                    LittleOwl.Log.LogWarning("Another unit claimed the pilot before the Owl finished boarding.");
+                FinishVisuals();
+                return;
+            }
             ClearCabinFade();
             if(!owned||!p||!p.rb)return;
             owned=false;
-            if(Captured||!p.IsServer)return;
+            if(!p.IsServer)return;
             RestoreBones();
             bool dead=p.disabled||p.animationState==PilotDismounted.PilotState.dead;
             V pos=p.transform.position;
@@ -282,7 +328,7 @@ namespace AH16N {
                     }
                     p.SetPilotState(PilotDismounted.PilotState.landing);
                 }else if(afloat){
-                    waterFlag?.SetValue(p,true);
+                    waterFlag(p)=true;
                     if(Water)p.SetPilotState(oldPose);
                 }
                 p.SetCollidable(true);

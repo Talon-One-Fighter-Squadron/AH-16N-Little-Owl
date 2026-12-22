@@ -32,7 +32,7 @@ def rig_controls():
         speed=smooth((t-.85)/9.65);power=smooth((t-.23)/9.73)
         phi=integrate(t)*492*6
         rot('Head',(0,0,phi),frame)
-        rot('TailRotor',(-6.18*phi,0,0),frame)
+        rot('TailRotor',(-6.18*phi,math.degrees(tailCant),0),frame)
         wag=smooth((t-10.4)/1.1)*smooth((15.84-t)/1.12)
         pitch=wag*sin((t-10.25)*1.9);roll=wag*cos((t-10.25)*1.9);ped=wag*sin((t-10)*2.3)
         collective=.11*speed+.53*wag

@@ -7,7 +7,7 @@ using UnityEngine;
 using NuclearOption.PhysicalHUD;
 
 namespace AH16N {
-    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.6")]
+    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.7.4")]
     public sealed partial class LittleOwl:BaseUnityPlugin {
         const string Id="local.littleowl.flightdeck";
         public const string Key="AH16N_LittleOwl";
@@ -31,6 +31,10 @@ namespace AH16N {
                 new ConfigDescription("Smoothing time in milliseconds for small collective movements. Big steps and both stops stay immediate. Zero turns it off.",
                     new AcceptableValueRange<int>(0,70)));
             patches=new Harmony(Id);
+            Patch(typeof(UnitRegistry),"RegisterUnit",nameof(PilotRegistered),true);
+            Patch(typeof(UnitRegistry),"Clear",nameof(ForgetPilots),true);
+            UnitRegistry.onUnitDisabled+=PilotRemoved;
+            if(UnitRegistry.allUnits!=null)foreach(var u in UnitRegistry.allUnits)PilotRegistered(u);
             Patch(typeof(Rewired.InputManager_Base),"Awake",nameof(Controls));
             Patch(typeof(Aircraft),"Awake",nameof(OnAirframe),true);
             Patch(typeof(Aircraft),"FilterInputs",nameof(PilotResponse));
@@ -66,7 +70,10 @@ namespace AH16N {
                 postfix:new HarmonyMethod(typeof(LittleOwl),nameof(RestoreVisor)));
             Log.LogInfo("Installed Little Owl avionics and skid support. Adaptive cyclic and pedal response enabled.");
         }
-        void OnDestroy(){patches?.UnpatchSelf();BasketArt.Release();}
+        void OnDestroy(){
+            UnitRegistry.onUnitDisabled-=PilotRemoved;
+            ForgetPilots();patches?.UnpatchSelf();BasketArt.Release();
+        }
         void Patch(Type type,string method,string callback,bool after=false){
             var target=AccessTools.Method(type,method);
             if(target==null){Logger.LogWarning(type.Name+"."+method+" is missing. Check game compatibility.");return;}
@@ -152,6 +159,11 @@ namespace AH16N {
         }
         static void OnAirframe(Aircraft __instance){
             if(!IsBird(__instance))return;
+            // The stock proximity scan queues a capture for a slow aircraft
+            // hundreds of metres away, including during an empty recall.
+            // Only the Owl's own definition opts out. Its two boarding paths
+            // explicitly hand a pilot to the game after entering the cabin.
+            ((Unit)__instance).definition.captureCapacity=0;
             if(!__instance.GetComponent<FlightDeck>())
                 __instance.gameObject.AddComponent<FlightDeck>().Attach(__instance);
             if(!__instance.GetComponent<GroundRecovery>())

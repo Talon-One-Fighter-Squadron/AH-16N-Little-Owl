@@ -17,7 +17,8 @@ namespace AH16N {
             if(tube.gameObject.activeSelf!=has)tube.gameObject.SetActive(has);
             if(!has)return;
             int s=Side(m.idx);
-            tube.localScale=new V(s,1,1);
+            var scale=new V(s,1,1);
+            if(!tube.localScale.Equals(scale))tube.localScale=scale;
             Q back=poseR[1];
             V centre=poseP[1];
             float seated=1-Blend(m.dismount?m.release:m.hang);

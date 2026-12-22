@@ -98,25 +98,7 @@ for k in range(6):
         for ps,key in sets:
             ob=rings('Composite blade',[blade(*q) for q in ps],key)
             ob['segment']=section
-part('TailDrive',(.205,5.077,1.65),'Fin')
-rod('Tail gearbox',(.228,5.077,1.65),(-.122,5.077,1.65),.109,'Gunmetal',18,.076,.004)
-tr=V((.245,5.077,1.65))
-part('TailRotor',tr,'TailDrive')
-rod('Tail axle',tr+V((-.077,0,0)),tr+V((.046,0,0)),.057,'Steel',18)
-tailRadius=.852
-tailAngles=(54,95,234,275)
-for k in range(4):
-    a=rad(tailAngles[k]);u=V((0,cos(a),sin(a)));w=V((0,-sin(a),cos(a)))
-    b=tr+V((((k%2)-.5)*.054,0,0))
-    beam('Tail blade root',b,b+u*.17,.036,.033,'Steel')
-    for lo,hi,mat in [(.09,tailRadius-.024,'Parker'),(tailRadius-.024,tailRadius,'Gunmetal')]:
-        R0=[(lo,.055 if lo>=.211 else .024)]
-        if lo<.211:R0.append((.211,.056))
-        R0.append((hi,.055))
-        rings('Tail rotor blade',[[b+u*r+w*t+V((x,0,0)) for t,x in [(-c,-.009),(c,.004),(c,.011),(-c,-.004)]] for r,c in R0],mat,True,.0005,False)
-    beam('Pitch clevis',b+.117*u+.02*w,b+.124*u+.066*w,.015,.013,'Titanium',.001)
-    rod('Tail link',b+.124*u+.064*w,b+V((.072,0,0))+.067*u+.018*w,.005,'Titanium',6)
-    rod('Tail bolt',b+u*.105+V((-.035,0,0)),b+u*.105+V((.035,0,0)),.017,'Titanium',8)
+load('tail_drive')
 part('Nose')
 # Damped optical head with a fixed neck and an independently driven two-axis cradle.
 ct=-1.84;ch=.431

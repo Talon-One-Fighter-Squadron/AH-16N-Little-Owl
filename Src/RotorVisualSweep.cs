@@ -54,7 +54,6 @@ namespace AH16N {
             static readonly float[] mainC={.045f,.061f,.083f,.083f,.083f,.081f,.080f,.080f};
             static readonly float[] mainY={0,0,.002f,.002f,-.003f,-.011f,-.029f,-.032f};
             static readonly float[] tailR={.049f,.09f,.211f,.435f,.65f,.852f};
-            static readonly float[] tailC={.018f,.024f,.056f,.055f,.055f,.055f};
             internal Ribbon(Transform root,MeshRenderer source,Material material,bool fan){
                 int blades=fan?4:1;
                 int rows=fan?tailR.Length:mainR.Length;

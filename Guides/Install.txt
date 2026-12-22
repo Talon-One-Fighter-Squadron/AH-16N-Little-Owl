@@ -1,11 +1,12 @@
-AH-16N Little Owl  •  1.0.6
+AH-16N Little Owl   /   Performance and rescue update   /   1.0.7.4
 Nuclear Option   /   Windows x64   /   single-player
 
-RESCUE AND SQUAD EXTRACTION   /   See Pilot notes.txt before takeoff.
+Exit Nuclear Option. Back up the previous Little Owl folder outside
+BepInEx. Replace BOTH the blueprint and LittleOwl.dll. The aircraft
+file retains its 1.0.6 name for compatibility. To roll back, close
+the game, remove the updated folder and restore your saved folder.
 
-Update both aircraft files together. To roll back, close the game and
-restore your previous Little Owl folder. See Pilot notes.txt to adjust
-the handling without reinstalling.
+See Pilot notes.txt for the rescue controls and alignment guide.
 
 INSTALL
 

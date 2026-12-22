@@ -109,7 +109,7 @@ def inside():
         z=1.339-i*.012
         rod('Thermal collar',(0,y,z),(0,y+.02,z-.004),.194-i*.004,'Titanium' if i%2==0 else 'Parker',22)
     # A bolted and splined joint. The two torn ends have different internal construction.
-    for key,y in [('Saddle',2.547),('Boom',2.589),('Boom',4.974)]:
+    for key,y in [('Saddle',2.547),('Boom',2.589),('Boom',4.754)]:
         part(key)
         w,c,h=interp(y,boomT)
         # The saddle receives the hollow end of the tail tube. Leave room
@@ -120,7 +120,7 @@ def inside():
             a=(j+.5)*.2*pi
             p=V(((w-.043)*spow(sin(a),.86),y,c+(h-.043)*spow(cos(a),.86)))
             rod('Shear rivet',p-V((0,.012,0)),p+V((0,.012,0)),.0056,'Steel',6)
-    for name,front,end in [('Boom',2.572,5.016),('Saddle',1.17,2.565)]:
+    for name,front,end in [('Boom',2.572,4.814),('Saddle',1.17,2.565)]:
         part(name)
         def center(y):return V((0,y,interp(y,boomT)[1]))
         for a in [pi*j/3 for j in range(6)]:
@@ -130,8 +130,7 @@ def inside():
                 if name=='Saddle':
                     low=max(fairZ(y)+.036,c-h+.047);high=min(c+h-.042,2.043)
                     z=(low+high)*.5+(high-low)*.5*cos(a)
-                    u=2/pi*math.asin(max(0.,min(1.,(z-fairZ(y))/(c+h-fairZ(y)))))
-                    x=max(.002,abs(fairing(y,u).x)-.038)*sin(a)
+                    x=max(.002,saddle_at(y,z,1).x-.038)*sin(a)
                     pts.append((x,y,z))
                 else: pts.append(((w-.032)*sin(a),y,c+(h-.034)*cos(a)))
             tube('Tubular longeron',pts,.007,'Parker',6)
@@ -148,7 +147,8 @@ def inside():
         rod('Transmission ribs',(0,y,2.369-(y-.49)*.089),(0,y+.031,2.366-(y-.49)*.089),.122-(y-.49)*.067,'Titanium',20)
     for s in (-1,1):
         tube('Servo loom',[(s*.089,.358,2.339),(s*.131,.457,2.328),(s*.136,.708,2.3),(s*.117,1.066,2.255),(s*.084,1.167,2.239),(0,1.141,2.279)],.017,'Rubber',9)
-        rod('Dorsal rail',(s*.177,.318,2.231),(s*.109,1.198,2.202),.021,'Parker',8)
+        # Above the unbroken boom crown, housed inside the sloping cover.
+        rod('Dorsal rail',(s*.167,.318,2.267),(s*.093,1.176,2.206),.021,'Parker',8)
     part('Cabin')
 startRibs=len(ITEMS)
 inside()

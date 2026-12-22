@@ -62,7 +62,7 @@ public static partial class LB {
                 "frameSamples",4,"radialSamples",3,"maxInputRate",4.32f,"VRSStrength",17,"VRSThreshold",4.5f,
                 "volume",.7f,"pitch",.94f,"detachOnEject",false);
         }
-        var trTail=T("tailRotorBlades");trTail.rotation=Q.Euler(0,-90,0);
+        var trTail=T("tailRotorBlades");trTail.rotation=Q.AngleAxis(8.5f,V.forward)*Q.Euler(0,-90,0);
         var ta=parts["TailRotor"];var tb=parts["TailSweep"];
         var tailRenderer=Draw(trTail.gameObject,ta.mesh,ta.mats);
         var tailRotor=fan.GetComponent<DuctedFan>();

@@ -31,14 +31,24 @@ namespace AH16N {
             float k=(index&1)==1?-1:1;
             float scale=Rider.Size(index);
             void Patch(int part,V at,float width,float depth,float alpha){
+                byte opacity=(byte)(255*Clamp01(alpha));
+                // The body patch is built first. Collapse invisible contacts
+                // inside its bounds so a previous step cannot leave a mark.
+                if(part!=0&&opacity==0){
+                    for(int i=0;i<4;i++){
+                        corners[part*4+i]=corners[0];
+                        tints[part*4+i]=default;
+                    }
+                    return;
+                }
                 V g=p+angle*at*scale;
-                if(!Transport.Support(g+V.up*.69f,1.38f,out var pt,out V n)){alpha=0;pt=g;n=V.up;}
+                if(!Transport.Support(g+V.up*.69f,1.38f,out var pt,out V n)){opacity=0;pt=g;n=V.up;}
                 V f=V.ProjectOnPlane(angle*V.forward,n).normalized;
                 V r=V.Cross(n,f);
                 for(int i=0;i<4;i++){
                     var pos=pt+n*.016f+r*((i==0||i==3?-1:1)*width*scale)+f*((i<2?-1:1)*depth*scale);
                     corners[part*4+i]=transform.InverseTransformPoint(pos);
-                    tints[part*4+i]=new Color32(0,0,0,(byte)(255*Clamp01(alpha)));
+                    tints[part*4+i]=new Color32(0,0,0,opacity);
                 }
             }
             Patch(0,new V(0,0,.046f),.69f,.813f,.197f-.063f*walk);

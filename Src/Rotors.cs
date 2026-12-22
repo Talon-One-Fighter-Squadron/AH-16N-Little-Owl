@@ -49,6 +49,7 @@ namespace AH16N {
             rpmField=AccessTools.Field(typeof(DuctedFan),"rpm"),thrustField=AccessTools.Field(typeof(DuctedFan),"currentThrust");
         readonly TailVane[] leaves=new TailVane[4];
         readonly Collider[] others=new Collider[48];
+        readonly Pose[] obstaclePoses=new Pose[48];
         DuctedFan fan;
         Transform disk;
         Mesh intact,blurred,damaged,blur;
@@ -173,7 +174,8 @@ namespace AH16N {
         }
         bool Own(Collider c){
             if(!c||c.isTrigger||!c.enabled)return true;
-            if(c.attachedRigidbody==aircraft.rb||c.attachedRigidbody==drive.rb)return true;
+            var body=c.attachedRigidbody;
+            if(body==aircraft.rb||body==drive.rb)return true;
             if(c.TryGetComponent<TipFragment>(out var scrap)&&scrap.origin==drive)return true;
             var part=c.GetComponentInParent<UnitPart>();
             if(part&&part.parentUnit==aircraft&&!part.IsDetached())return true;
@@ -210,28 +212,36 @@ namespace AH16N {
             float travel=(center-start).magnitude;
             var water=Datum.WaterPlane();
             bool wet=water.GetDistanceToPoint(center)<.933f+travel;
-            int n=Physics.OverlapBoxNonAlloc((center+start)*.5f,new V(.89f,.89f,.075f)+V.one*(travel*.5f),others,disk.rotation,mask,QueryTriggerInteraction.Ignore);
+            var orientation=disk.rotation;
+            int n=Physics.OverlapBoxNonAlloc((center+start)*.5f,new V(.89f,.89f,.075f)+V.one*(travel*.5f),others,orientation,mask,QueryTriggerInteraction.Ignore);
             int count=0;
             for(int k=0;k<n;k++)if(!Own(others[k]))others[count++]=others[k];
             if(count==0&&!wet)return;
-            var orientation=disk.rotation;
+            // No simulation step occurs inside the sweep, which exits on the first strike.
+            for(int k=0;k<count;k++){
+                var tr=others[k].transform;
+                tr.GetPositionAndRotation(out obstaclePoses[k].position,out obstaclePoses[k].rotation);
+            }
             int steps=Mathf.Clamp(Mathf.CeilToInt(advance/5.2f+travel/.048f),1,112);
             for(int i=1;i<=steps;i++){
                 float t=i/(float)steps;
                 V origin=V.LerpUnclamped(start,center,t);Q pose=orientation*Q.AngleAxis(advance*(t-1),V.forward);
+                V forward=pose*V.forward;
                 foreach(var v in leaves){
                     if(!v||v.reach<.127f)continue;
                     V axis=pose*v.axis;
-                    V root=origin+pose*V.forward*v.shift;
+                    V root=origin+forward*v.shift;
                     float hit=float.PositiveInfinity;V normal=V.zero;
                     bool waterHit=false;
                     if(wet&&water.Raycast(new Ray(root,axis),out float wetAt)&&wetAt>0&&wetAt<v.reach){
                         hit=wetAt;normal=V.up;waterHit=true;
                     }
+                    if(count==0&&!waterHit)continue;
+                    V boxCenter=root+axis*((v.reach+.104f)*.5f);
+                    Q boxRotation=pose*v.align;
                     for(int k=0;k<count;k++){
                         var other=others[k];
-                        V boxCenter=root+axis*((v.reach+.104f)*.5f);
-                        if(!Physics.ComputePenetration(v.outline,boxCenter,pose*v.align,other,other.transform.position,other.transform.rotation,out V direction,out float depth))continue;
+                        if(!Physics.ComputePenetration(v.outline,boxCenter,boxRotation,other,obstaclePoses[k].position,obstaclePoses[k].rotation,out V direction,out float depth))continue;
                         float distance=v.reach-.027f;
                         V chord=pose*(v.align*V.right);
                         for(int m=-1;m<=1;m++){
@@ -284,13 +294,16 @@ namespace AH16N {
         }
         readonly SweepPose[] previousBlade=new SweepPose[6],currentBlade=new SweepPose[6];
         readonly Collider[] nearHead=new Collider[80];
+        readonly UnityEngine.Pose[] headObstacles=new UnityEngine.Pose[80];
         static readonly FieldInfo bladeIndex=AccessTools.Field(typeof(SwashRotor),"damageableIndex");
         static readonly FieldInfo shaftReady=AccessTools.Field(typeof(RotorShaft),"unfolded");
         Transform rotatingHead;
         bool havePose;
         float delayUntil;
         bool OtherObject(Collider c){
-            if(!c||!c.enabled||c.isTrigger||c.attachedRigidbody==a.rb||c.attachedRigidbody==mastPart.rb)return false;
+            if(!c||!c.enabled||c.isTrigger)return false;
+            var body=c.attachedRigidbody;
+            if(body==a.rb||body==mastPart.rb)return false;
             if(c.transform.IsChildOf(a.transform)||c.TryGetComponent<TipFragment>(out _))return false;
             var part=c.GetComponentInParent<UnitPart>();
             if(part&&part.parentUnit==a)return false;
@@ -310,7 +323,8 @@ namespace AH16N {
             for(int k=0;k<6;k++){
                 if(!blades[k]||!bladeBoxes[k]){havePose=false;return;}
                 var tr=blades[k].transform;
-                var cur=new SweepPose {center=center,arm=tr.position-center,rotation=tr.rotation,length=blades[k].GetLength()};
+                tr.GetPositionAndRotation(out V position,out Q rotation);
+                var cur=new SweepPose {center=center,arm=position-center,rotation=rotation,length=currentBlade[k].length};
                 if(cur.length<previousBlade[k].length-.001f)valid=false;
                 currentBlade[k]=cur;
             }
@@ -327,6 +341,10 @@ namespace AH16N {
             if(count==0)return;
             float stepAngle=Q.Angle(previousBlade[0].rotation,currentBlade[0].rotation);
             if(stepAngle>122f)return;
+            for(int k=0;k<count;k++){
+                var tr=nearHead[k].transform;
+                tr.GetPositionAndRotation(out headObstacles[k].position,out headObstacles[k].rotation);
+            }
             int steps=Mathf.Clamp(Mathf.CeilToInt((stepAngle*.073f+move)/.112f),1,94);
             for(int j=1;j<=steps;j++){
                 float t=j/(float)steps;
@@ -337,8 +355,8 @@ namespace AH16N {
                     Q rot=Q.SlerpUnclamped(old.rotation,now.rotation,t);
                     V origin=hub+V.SlerpUnclamped(old.arm,now.arm,t);
                     for(int k=0;k<count;k++){
-                        var other=nearHead[k];var tr=other.transform;
-                        if(!Physics.ComputePenetration(bladeBoxes[i],origin,rot,other,tr.position,tr.rotation,out V normal,out float depth)||depth<.0003f)continue;
+                        var other=nearHead[k];
+                        if(!Physics.ComputePenetration(bladeBoxes[i],origin,rot,other,headObstacles[k].position,headObstacles[k].rotation,out V normal,out float depth)||depth<.0003f)continue;
                         V radial=rot*V.forward,across=rot*V.right,up=rot*V.up;
                         float distance=now.length;
                         for(int m=-2;m<=2;m++){
@@ -366,6 +384,8 @@ namespace AH16N {
             if(blades!=null)for(int i=0;i<blades.Length;i++){
                 var b=blades[i];var box=bladeBoxes[i];if(!b||!box)continue;
                 float span=b.GetLength();
+                // CheckMainSweep uses this same span later in the same physics tick.
+                if(blades.Length==6)currentBlade[i].length=span;
                 if(span<=0||span>3.793f)continue;
                 // Match the query volume to the remaining span after a hit.
                 float len=Mathf.Max(.021f,span-.019f);

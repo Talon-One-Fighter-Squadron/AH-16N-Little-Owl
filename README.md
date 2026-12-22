@@ -4,6 +4,25 @@ A $15 million scout, transport and rescue helicopter for **Nuclear Option**. Cho
 
 [Public releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
 
+## New in v1.0.7.4 · Performance and rescue
+
+[Download the aircraft ZIP](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.7.4/AH-16N-Little-Owl-v1.0.7.4.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
+
+**Updating from an earlier build?** Close the game, move the old Little Owl folder outside BepInEx and replace both files. The updated blueprint keeps its 1.0.6 filename.
+
+- The cockpit reuses unchanged radar and targeting graphics while live contacts and camera feeds continue updating. Screen resolution, refresh intervals and flight settings are unchanged.
+- Crash damage reuses geometry buffers and limits repeated collision checks to overlapping debris. The rescue cable, rotors and infantry also do less repeated work.
+- The tail rotor mount, stabilizers, boom joint, rotor cowling and fast-rope supports have been refined.
+- The rescue guide tracks sleeping survivors. With the cable down it also shows a bearing to the nearest eligible pilot between 40 and 500 m away. Empty recalls grant no credit. Rescued pilots clear from the scene after boarding.
+
+### Rescue alignment guide
+
+Select **HOIST** in the cockpit. The Ibis hook rings appear when a friendly downed pilot is within 40 m horizontally or the basket is out. No target lock is needed. The top of the guide points along the nose. Each diamond marks a friendly pilot and the larger diamond is the pickup candidate. Cargo and enemies stay off the guide.
+
+Fly toward the diamond to bring it into the pickup circle. The centre follows the right-side hoist while stowed and the swinging basket after deployment. Hold steady and tap **Fire** when you see **FIRE TO LOWER**. The pilot needs a clear path within 13 m on land or 10 m in water. The guide clears as boarding starts.
+
+The guide fits above the instrument panel as you zoom. The range stays at 40 m. **BOARDING** means the pilot is climbing in. **Pilot secured / Winching in** confirms they are in the basket. Hold the hover until **Pilot rescued** appears and the **SAVED** count increases.
+
 ## New in v1.0.6 · Rescue and squad extraction
 
 The Little Owl can now bring pilots and surviving squad members home.
@@ -55,7 +74,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract [**AH-16N-Little-Owl-v1.0.6.zip**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.6/AH-16N-Little-Owl-v1.0.6.zip) into the game folder and merge the `BepInEx` folders.
+4. With the game closed, extract **AH-16N-Little-Owl-v1.0.7.4.zip** into the game folder and merge the `BepInEx` folders.
 
 Keep the two aircraft files together.
 

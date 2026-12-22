@@ -87,6 +87,7 @@ namespace AH16N {
             float gate=imp?10:5;
             var pt=Vector2.ClampMagnitude(trend/gate,1)*86;
             int tx=150+R(pt.x),ty=147-R(pt.y);
+            hover.ClearOutsideRows(0,44);
             hover.Rect(0,0,300,44,steel);hover.Mid(150,10,"GROUND TRACK",ice,22);
             hover.Text(9,54,gate.ToString(),white,17);
             hover.Text(9,77,imp?"KT":"M/S",white,17);

@@ -288,7 +288,8 @@ def tail_socket(table):
               (2.566,-.0126),(2.5695,-.0124),(2.5714,-.0116),
               (2.5718,-.0035),(2.5723,-.0015),(2.5732,-.00048),
               (2.5745,0),(2.579,0),(2.601,0)]
-    stations.extend((y,0) for y in span(2.620,5.120,40))
+    stations.extend((y,0) for y in span(2.620,5.120,40) if y<4.806)
+    stations.append((4.825,0))
     N=64
     def section(y,d):
         w,c,h=interp(y,table)
@@ -327,74 +328,7 @@ part('Boom',(0,3.55,1.748),'Saddle')
 boomT=[(.18,.352,1.971,.25),(.624,.361,1.96,.255),(1.03,.33,1.931,.239),(1.31,.308,1.904,.232),(1.69,.26,1.875,.219),(2.11,.217,1.844,.204),(2.62,.19,1.801,.186),(2.89,.175,1.785,.171),(4.11,.14,1.704,.128),(5.12,.113,1.647,.108)]
 tail_socket(boomT)
 part('Saddle')
-# The saddle is a separate shell. Its two lower edges turn underneath at the
-# diagonal shear flange, then rise aft of the exhaust into the round tube.
-fair=[(.23,2.177,.132),(.296,2.135,.263),(.338,2.109,.362),(.382,2.085,.401),(.424,2.067,.421),(.513,2.038,.439),(.655,1.984,.453),(.804,1.918,.432),(.984,1.823,.399),(1.12,1.742,.368),(1.292,1.641,.318),(1.518,1.504,.223),(1.68,1.402,.141),(1.715,1.381,.11),(1.778,1.341,.073),(1.803,1.326,.05),(1.819,1.316,.04),(1.84,1.303,.023),(1.859,1.291,.008),(1.957,1.359,.008),(2.07,1.434,.0075),(2.31,1.583,.006),(2.492,1.617,.004),(2.549,1.618,.003),(2.57,1.618,.001)]
-def fairZ(y):
-    if y<=1.859:return splitHeight(y)
-    w,z,h=interp(y,boomT)
-    v=max(0,min(1,(y-2.355)/.155))
-    return interp(y,fair)[0]*(1-v)+v*(z-h)
-for s in (-1,1):
-    def fairing(y,u,matched=True):
-        base,x=interp(y,fair)
-        base=fairZ(y)
-        if .345<y<1.819:
-            w0,low0,hi0,pow0=interp(y,profile)
-            xs=w0*max(0,1-abs((2*base-hi0-low0)/(hi0-low0))**(2/pow0))**(pow0*.5)
-            x=xs+.012
-        w,z,h=interp(y,boomT)
-        high=z+h
-        # Half section from the sill up to a rounded crown. Approaches the true
-        # tail tube ellipse gradually behind the shroud.
-        # Match both halves to the very same 64 points as the tube. Sampling
-        # by height alone used to leave a flat spot beneath the coupling.
-        f=max(0,min(1,(y-2.045)/.462)) if matched else 0
-        f=f*f*(3-2*f)
-        height=(1-f)*sin(u*pi/2)+f*.5*(1-spow(cos(u*pi),.87))
-        zz=base+(high-base)*height
-        h0=max(0,min(1,(zz-base)/max(.003,high-base)))
-        # Straight generator along the lower panel, tangential return into the crown.
-        def curve(a,b,x):
-            f=max(0,min(1,(x-a)/(b-a)))
-            return f*f*(3-2*f)
-        shoulder=curve(.34,1.447,y)
-        taper=curve(1.42,1.972,y)
-        tubeMix=curve(2.252,2.51,y)
-        ship=curve(1.697,1.853,y)
-        shaft=w*max(0,1-abs((zz-z)/h)**(2/.87))**(.87/2)
-        # Kink-free upper return with the triangular boundary kept separate below.
-        xh=w+.016*(1-taper)
-        land=min(.79,max(.28,(z-base)/(high-base)))
-        mid=max(.0001,min(1,h0/land))
-        flat=(1-mid)*x+mid*xh+.012*sin(mid*pi)
-        apex=max(.001,1-land)
-        arc=xh*max(0,1-((h0-land)/apex)**2)**.475 if h0>=land else flat
-        baseWing=x*(1-h0)**.62 + (w-.06)*h0*(1-h0)**.5
-        shallow=x*(max(0,1-h0**1.49))**.54
-        blend=(1-shoulder)*shallow + shoulder*baseWing
-        panel=arc*(.45+.55*taper)+blend*(.55*(1-taper))
-        factor=curve(1.578,2.09,y)
-        tubeElev=(z-h)+(high-(z-h))*h0
-        tubeX=w*max(0,1-abs((tubeElev-z)/h)**(2/.87))**(.87/2)
-        arcFract=curve(1.381,1.864,y)
-        rr=min(1,h0/.72)
-        wing=x*(1-rr)+w*(rr**1.22) if h0<.72 else w*max(0,1-abs((h0-.72)/.28)**2)**.49
-        width=panel*(1-arcFract)+wing*arcFract
-        v=width*(1-tubeMix)+tubeX*tubeMix
-        return V((s*max(.00001,v),y,zz))
-    Ygrid=sorted(set([round(p[0],5) for p in fair]+[round(y,5) for y in span(.23,2.57,116)]+[2.56,2.566,2.5689]))
-    U=span(0,1,32)
-    patch('Dorsal saddle',fairing,Ygrid,U,'Carbon',s<0,.009)
-    patch('Rear gusset',lambda y,u:(fairing(y,0).x*u,y,fairZ(y)),Ygrid,[0,1],'Gunmetal',s<0,.006)
-    # Shadow line + visible folded edge. Keep the seam distinct even when lit from the rear.
-    clamps=span(.373,1.858,87)
-    def flange(y,k):
-        v=fairing(y,0);return v+V((s*(.005-.004*abs(k)),0,.013*k))
-    patch('Saddle flange',flange,clamps,[-1,-.9,0,.9,1],'Gunmetal',s<0,.006,.001)
-    tube('Panel separator',[flange(y,-1.1) for y in clamps],.0033,'Rubber',7)
-    tube('Aft seam',[fairing(y,.009) for y in span(1.86,2.482,33)],.0016,'Parker',6)
-    for j in span(.424,1.748,42):rivet(flange(j,-.01),(s,0,.14),.0038,'Titanium',6)
+load('boom_root')
 part('Engine')
 # Heat shield raised above the outlet, open along the bottom.
 def hood(v,t):
@@ -413,14 +347,4 @@ for d in (-1,0,1):
     poly('Vent divider',[(1.289,.58),(1.58,.683),(1.58,.794),(1.306,.706)],0,d*.037,.004,'Parker',.001)
 for y,z,w,h in vanes[1:]:
     rivet((0,y,z-h),(0,.37,-1),.004,'Titanium')
-part('Fin',(0,5.054,1.65),'Boom')
-poly('Upper fin',[(4.362,1.673),(5.048,2.888),(5.417,2.908),(5.446,2.88),(4.961,1.634)],0,0,.092,'Carbon',.012)
-part('Heel',(0,4.81,1.16),'Fin')
-poly('Ventral fin',[(4.428,1.634),(4.779,1.54),(5.035,.786),(5.019,.757),(4.822,.77),(4.799,.803)],0,0,.076,'Gunmetal',.009)
-tube('Stinger',[(0,4.919,.855),(0,5.049,.562),(0,5.069,.522),(0,5.097,.507),(0,5.161,.505),(0,5.192,.509),(0,5.213,.527),(0,5.227,.568)],.009,'Titanium',9)
-for s in (-1,1):
-    part('Tailplane'+str(s),(0,5.202,2.886),'Fin')
-    poly('Stabilizer',[(0,4.976),(s*.924,5.106),(s*.924,5.478),(0,5.443)],2,2.886,.047,'Panel',.013)
-    poly('Tip fence',[(5.007,2.906),(5.172,3.126),(5.368,3.127),(5.234,2.636),(5.071,2.64)],0,.924*s,.026,'Gunmetal',.006)
-    tube('Tailplane boot',[(0,4.98,2.883),(s*.923,5.114,2.883)],.013,'Parker',9)
-part('Cabin')
+load('empennage')

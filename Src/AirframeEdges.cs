@@ -87,24 +87,47 @@ namespace AH16N {
         float edgeStrength=1f;
         int previewCheck=-1;
         bool linkedEdges;
+        readonly Plane[] edgePlanes=new Plane[6];
         static readonly int edgeControls=Shader.PropertyToID("_EdgeOptions");
         static readonly System.Reflection.FieldInfo selectedPreview=HarmonyLib.AccessTools.Field(typeof(AircraftSelectionMenu),"previewAircraft");
         AircraftSelectionMenu previewMenu;
+        // Mesh and material names are authored once. Cache the name tests, not the
+        // current shader assignment, render queue, visibility or damaged mesh.
+        readonly Dictionary<Mesh,bool> edgeModels=new Dictionary<Mesh,bool>();
+        readonly Dictionary<Shader,bool> edgeShaders=new Dictionary<Shader,bool>();
+        readonly Dictionary<Material,bool> edgePaint=new Dictionary<Material,bool>();
+        bool EdgeMaterial(Material mat){
+            if(!mat||mat.renderQueue>=2700)return false;
+            var shader=mat.shader;
+            if(!shader)return false;
+            if(!edgeShaders.TryGetValue(shader,out bool lit))
+                edgeShaders[shader]=lit=shader.name.EndsWith("/Lit",StringComparison.Ordinal);
+            if(!lit)return false;
+            if(!edgePaint.TryGetValue(mat,out bool solid))
+                edgePaint[mat]=solid=!mat.name.StartsWith("AH16N_DialPrint",StringComparison.Ordinal);
+            return solid;
+        }
         void AddSurfaces(Transform root){
             root.GetComponentsInChildren(true,scanSurfaces);
             foreach(var mr in scanSurfaces){
                 if(!mr||!edgeSeen.Add(mr)||!mr.TryGetComponent<MeshFilter>(out var mf)||!mf.sharedMesh)continue;
-                if(!mf.sharedMesh.name.StartsWith("LB_",StringComparison.Ordinal))continue;
+                var mesh=mf.sharedMesh;
+                if(!edgeModels.TryGetValue(mesh,out bool ours))
+                    edgeModels[mesh]=ours=mesh.name.StartsWith("LB_",StringComparison.Ordinal);
+                if(!ours)continue;
                 mr.GetSharedMaterials(edgeMaterials);
-                for(int i=0;i<edgeMaterials.Count&&i<mf.sharedMesh.subMeshCount;i++){
+                int slots=mesh.subMeshCount;
+                for(int i=0;i<edgeMaterials.Count&&i<slots;i++){
                     Material mat=edgeMaterials[i];
-                    if(!mat||mat.renderQueue>=2700||!mat.shader||!mat.shader.name.EndsWith("/Lit",StringComparison.Ordinal))continue;
-                    if(mat.name.StartsWith("AH16N_DialPrint",StringComparison.Ordinal))continue;
+                    if(!EdgeMaterial(mat))continue;
                     hullSurfaces.Add(new ShellFilter{render=mr,filter=mf,sub=i});
                 }
             }
         }
         void CollectParts(){
+            if(edgeModels.Count>512)edgeModels.Clear();
+            if(edgePaint.Count>512)edgePaint.Clear();
+            if(edgeShaders.Count>128)edgeShaders.Clear();
             hullSurfaces.Clear();edgeSeen.Clear();
             AddSurfaces(a.transform);
             if(a.partLookup!=null)foreach(var part in a.partLookup){
@@ -145,13 +168,26 @@ namespace AH16N {
                 }
                 if(Time.unscaledTime>=refreshEdges)CollectParts();
                 var calls=edgePass.surface;calls.Clear();
+                // AddSurfaces emits all the sections of one renderer contiguously.
+                // Resolve its live state once, including any crash mesh substitution.
+                GeometryUtility.CalculateFrustumPlanes(cam,edgePlanes);
+                int layers=cam.cullingMask,slots=0;
+                MeshRenderer last=null;
+                Mesh m=null;
+                Matrix4x4 matrix=default;
                 foreach(var s in hullSurfaces){
                     var r=s.render;
-                    if(!r||!r.enabled||r.forceRenderingOff||!r.gameObject.activeInHierarchy||!s.filter||
-                        (cam.cullingMask&(1<<r.gameObject.layer))==0||r.shadowCastingMode==ShadowCastingMode.ShadowsOnly)continue;
-                    var m=s.filter.sharedMesh;
-                    if(!m||s.sub>=m.subMeshCount)continue;
-                    calls.Add(new BodySection {mesh=m,matrix=r.localToWorldMatrix,sub=s.sub});
+                    if(!ReferenceEquals(r,last)){
+                        last=r;slots=0;
+                        if(!r||!r.enabled||r.forceRenderingOff||!r.gameObject.activeInHierarchy||!s.filter||
+                            (layers&(1<<r.gameObject.layer))==0||r.shadowCastingMode==ShadowCastingMode.ShadowsOnly||
+                            !GeometryUtility.TestPlanesAABB(edgePlanes,r.bounds))continue;
+                        m=s.filter.sharedMesh;
+                        if(!m)continue;
+                        slots=m.subMeshCount;
+                        matrix=r.localToWorldMatrix;
+                    }
+                    if(s.sub<slots)calls.Add(new BodySection {mesh=m,matrix=matrix,sub=s.sub});
                 }
                 if(calls.Count==0)return;
                 finish.SetVector(edgeControls,new Vector4(edgeStrength,0,0,0));

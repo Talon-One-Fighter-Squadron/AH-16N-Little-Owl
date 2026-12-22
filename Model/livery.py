@@ -5,7 +5,8 @@ for s in (-1,1):
     label('oil',skin(.973,1.679,s,.006),right,Z,.013,bend=lambda p:skin(p.y,p.z,s,.006),nx=5,ny=2)
     label('access',skin(.707,1.127,s,.006),right,Z,.012,bend=lambda p:skin(p.y,p.z,s,.006),nx=5,ny=2)
     part('Boom')
-    label('danger',tail(4.419,axisZ(4.419)+.033,s,.004),right,Z,.033,bend=lambda p:tail(p.y,p.z,s,.006),nx=7,ny=3)
+    warning_at=4.419 if s>0 else 4.208
+    label('danger',tail(warning_at,axisZ(warning_at)+.033,s,.004),right,Z,.033,bend=lambda p:tail(p.y,p.z,s,.006),nx=7,ny=3)
     part('Keel')
     # placard on the front doorway threshold
     label('rescue',skin(-.819,.879,s,.005),right,Z,.025,bend=lambda p:skin(p.y,p.z,s,.008),nx=12,ny=3)

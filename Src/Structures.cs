@@ -9,11 +9,13 @@ namespace AH16N {
         sealed class Panel {
             internal AeroPart part;
             internal bool detached,skid,wing,folded,hadJoint,requested;
+            internal bool watchJoint,affectsCanopy;
             internal float speedLimit;
             internal int stage;
             internal float side,limitUntil;
             internal MeshRenderer[] skins;
             internal Collider[] hulls;
+            internal List<(Collider x,Collider y,Panel other)> overlaps;
             internal float releaseTime;
             internal bool cleared,crumpled;
             internal Matrix4x4 reference;
@@ -46,12 +48,16 @@ namespace AH16N {
                 if(skin)piece.skins=skin.GetComponentsInChildren<MeshRenderer>(true);
                 piece.hulls=p.GetComponents<Collider>();
                 piece.key=mesh;
+                // These labels never change, even when the associated part breaks away.
+                piece.watchJoint=piece.skid||piece.wing||mesh=="Boom"||mesh=="Mast";
+                piece.affectsCanopy=mesh=="BowL"||mesh=="BowR";
                 piece.reference=a.transform.worldToLocalMatrix*p.transform.localToWorldMatrix;
                 if(mesh=="BowL"||mesh=="BowR")piece.pane=Surface("Canopy"+mesh[3]);
                 Watch(piece);
                 if(p.transform==a.transform)cabin=piece;
                 if(label=="Flight deck")nose=piece;
             }
+            if(nose!=null)nose.affectsCanopy=true;
             var panes=new List<MeshRenderer>();
             foreach(var key in new[]{"CanopyL","CanopyR"}){
                 var glass=Node(key);
@@ -102,6 +108,13 @@ namespace AH16N {
                 }
             }
         }
+        static bool StillTouching(Collider x,Collider y){
+            if(!x||!y||!x.enabled||!y.enabled||!Physics.GetIgnoreCollision(x,y))return false;
+            if(x.bounds.Intersects(y.bounds)&&Physics.ComputePenetration(x,x.transform.position,x.transform.rotation,
+                y,y.transform.position,y.transform.rotation,out _,out float depth)&&depth>.002f)return true;
+            Physics.IgnoreCollision(x,y,false);
+            return false;
+        }
         void ReleaseSkins(){
             newDebris=false;
             float now=Time.fixedTime;
@@ -109,18 +122,29 @@ namespace AH16N {
                 if(!p.detached||p.cleared||!p.part)continue;
                 if(now-p.releaseTime<.14f){newDebris=true;continue;}
                 p.cleared=true;
-                foreach(var q in panels){
-                    if(p==q||!q.part)continue;
-                    foreach(var x in p.hulls)foreach(var y in q.hulls){
-                        if(!x||!y||!x.enabled||!y.enabled||!Physics.GetIgnoreCollision(x,y))continue;
-                        if(x.bounds.Intersects(y.bounds)&&Physics.ComputePenetration(x,x.transform.position,x.transform.rotation,
-                            y,y.transform.position,y.transform.rotation,out _,out float depth)&&depth>.002f){
-                            if(now-p.releaseTime<2){p.cleared=false;newDebris=true;}
-                            continue;
+                // MateSkins runs only on assembly. A pair released once stays released.
+                // Keep the original contact test and deadline for pairs still overlapping.
+                var pending=p.overlaps;
+                bool retry=now-p.releaseTime<2;
+                if(pending==null){
+                    foreach(var q in panels){
+                        if(p==q||!q.part)continue;
+                        foreach(var x in p.hulls)foreach(var y in q.hulls){
+                            if(!StillTouching(x,y)||!retry)continue;
+                            if(pending==null)pending=p.overlaps=new List<(Collider,Collider,Panel)>();
+                            pending.Add((x,y,q));
                         }
-                        Physics.IgnoreCollision(x,y,false);
                     }
+                }else{
+                    int keep=0;
+                    for(int i=0;i<pending.Count;i++){
+                        var pair=pending[i];
+                        if(pair.other.part&&StillTouching(pair.x,pair.y)&&retry)pending[keep++]=pair;
+                    }
+                    pending.RemoveRange(keep,pending.Count-keep);
                 }
+                if(pending!=null&&pending.Count>0){p.cleared=false;newDebris=true;}
+                else p.overlaps=null;
             }
         }
         void Fracture(float stress){
@@ -160,7 +184,7 @@ namespace AH16N {
                     }
                     v[n]=p;
                 }
-                mesh.vertices=v;mesh.RecalculateBounds();mesh.RecalculateTangents();
+                mesh.vertices=v;mesh.RecalculateBounds();QueueRelight(skin,mesh);
             }
         }
         void Scar(Panel panel,int stage){
@@ -171,9 +195,9 @@ namespace AH16N {
             float t=stage*.25f;
             foreach(var skin in panel.skins)if(skin){
                 if(!skin.name.StartsWith("LB_",StringComparison.Ordinal))continue;
-                var mats=skin.sharedMaterials;
-                for(int i=0;i<mats.Length;i++){
-                    var mat=mats[i];
+                skin.GetSharedMaterials(damageMaterials);
+                for(int i=0;i<damageMaterials.Count;i++){
+                    var mat=damageMaterials[i];
                     if(!mat||!mat.HasProperty("_BaseColor")||!mat.HasProperty("_Smoothness"))continue;
                     var hue=mat.GetColor("_BaseColor");
                     hue.r*=1-.29f*t;hue.g*=1-.39f*t;hue.b*=1-.46f*t;
@@ -181,6 +205,7 @@ namespace AH16N {
                     block.SetFloat("_Smoothness",mat.GetFloat("_Smoothness")*(1-.66f*t));
                     skin.SetPropertyBlock(block,i);
                 }
+                damageMaterials.Clear();
             }
         }
         // Only transmit the unabsorbed vertical impact once. The game's own authority
@@ -230,7 +255,7 @@ namespace AH16N {
             if(lossTime<0)lossTime=Time.time;
             if(releasedView||Time.time-lossTime<5f)return;
             releasedView=true;
-            var cam=UnityEngine.Object.FindFirstObjectByType<CameraStateManager>();
+            var cam=CameraStateManager.i;
             // An intact pilot can survive loss of the cabin. The death-camera path
             // then never runs. Remove only this wreck from the active follow camera
             // before the game reclaims the aircraft and all its children.
@@ -249,8 +274,8 @@ namespace AH16N {
                 if(!part||part.IsDetached()||!part.rb||part.rb.isKinematic)continue;
                 // Crumpled skid and belly structures absorb small residual oscillations.
                 // Keep the assembly dynamic. No transforms or pose constraints.
-                part.rb.angularDamping=Mathf.Max(part.rb.angularDamping,9f);
-                part.rb.linearDamping=Mathf.Max(part.rb.linearDamping,3.8f);
+                if(part.rb.angularDamping<9f)part.rb.angularDamping=9f;
+                if(part.rb.linearDamping<3.8f)part.rb.linearDamping=3.8f;
             }
         }
         void FixedUpdate(){
@@ -287,7 +312,7 @@ namespace AH16N {
                 var part=piece.part;
                 if(!part)continue;
                 bool detached=part.IsDetached();
-                if(!detached&&(piece.skid||piece.wing||piece.key=="Boom"||piece.key=="Mast")&&part.rb&&part.rb!=a.rb&&a.LocalSim&&!a.simplePhysics&&!part.rb.isKinematic){
+                if(!detached&&piece.watchJoint&&part.rb&&part.rb!=a.rb&&a.LocalSim&&!a.simplePhysics&&!part.rb.isKinematic){
                     var joints=part.Joints;
                     if(joints!=null&&joints.Length==1){
                         if(joints[0].joint)piece.hadJoint=true;
@@ -334,7 +359,7 @@ namespace AH16N {
                 if(!fixedStep||released){
                     int stage=detached?4:Mathf.Clamp((int)((108f-part.hitPoints)/25f),0,4);
                     if(stage>piece.stage||released)Scar(piece,stage);
-                    if(piece==nose||part.name=="BowL"||part.name=="BowR")Fracture(detached?1:1-part.hitPoints*.01f);
+                    if(piece.affectsCanopy)Fracture(detached?1:1-part.hitPoints*.01f);
                 }
             }
         }

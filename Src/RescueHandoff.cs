@@ -3,6 +3,43 @@ using UnityEngine;
 using UnityEngine.Rendering;
 namespace AH16N {
     internal sealed partial class RescuePilot {
+        bool HandedOff=>Captured||p.NetworkunitState==Unit.UnitState.Returned;
+
+        internal bool Complete(Aircraft a){
+            if(!Valid||!a||a!=owner||!a.IsServer||!a.NetworkHQ||p.NetworkHQ!=a.NetworkHQ)return false;
+            try{
+                p.Capture(a);
+            }catch(System.Exception e){
+                // Capture sets its flag before invoking the reward and message
+                // callbacks. Never retry a committed capture or grant a second
+                // reward. A failure before commitment follows normal cancellation.
+                LittleOwl.Log.LogWarning("Pilot rescue interrupted during Capture: "+e);
+                if(!p||!p.IsServer||!HandedOff)return false;
+                try{
+                    p.NetworkunitState=Unit.UnitState.Returned;
+                    p.Networkdisabled=true;
+                }catch(System.Exception hook){
+                    LittleOwl.Log.LogWarning("Pilot removal callback failed: "+hook);
+                }finally{
+                    try{FinishVisuals();}
+                    finally{if(p)Object.Destroy(p.gameObject);}
+                }
+                return true;
+            }
+            if(p&&!HandedOff)return false;
+            FinishVisuals();
+            return true;
+        }
+
+        void FinishVisuals(){
+            owned=false;
+            // Destroy is deferred. Restoring opaque materials first can show
+            // the last seated pose in world space even after the Owl departs.
+            if(p)foreach(var r in p.GetComponentsInChildren<Renderer>(true))
+                if(r)r.forceRenderingOff=true;
+            ClearCabinFade();
+        }
+
         // Only override the rescued pilot's own renderers, briefly after the
         // doorway. Native textures remain in the game and are never mutated.
         readonly Dictionary<Renderer,Material[]> cabin=new Dictionary<Renderer,Material[]>();

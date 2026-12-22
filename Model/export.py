@@ -34,7 +34,12 @@ def export_game():
             a=rad(11);axis=V((cos(a),sin(a),0)); lateral=V((-sin(a),cos(a),0))
             base+=axis*section*3.794/5
             conv=lambda d:(-lateral.dot(d),d.z,axis.dot(d))
-        elif g=='TailRotor':conv=lambda d:(-d.y,d.z,d.x)
+        elif g=='TailRotor':
+            # Unity spins this on a canted shaft. Bake in disk space only.
+            flat=tailTilt.transposed()
+            def conv(d):
+                local=flat@d
+                return (-local.y,local.z,local.x)
         else:conv=basisdir
         if m in ('Acrylic','Dusk'):key='Canopy'+g[-1]
         if m in ('Tactical','PFD','PowerPage','RadioLED','HoverPage'):key=m
@@ -53,7 +58,17 @@ def export_game():
         keep=(max(o.dimensions)>.143 and not o.name.startswith(('Skin joint','Louvre','Lashing','Station cable','Tailcone station','Aerial lead','Draw bead','Recessed','Gasket','Headset','Fastener','Panel line','Lead','Door hinge','Cockpit')) and m not in ('Ink','DeckInk')) or bladePart or g=='TailRotor' or m in ('Acrylic','Ink') and max(o.dimensions)>.32
         # A small part may bridge two large silhouettes. A diameter cutoff on
         # the fixed radar support left the cap hanging in midair at distance.
+        if key in ('TailDrive','Fin','Heel','Tailplane1','Tailplane-1') and o.name.split('.')[0] in (
+                'Fin saddle','Tail gearbox','Tail cone cap','Drive flange','Drive housing',
+                'Bellcrank','Fork plate','Output rim','Crown saddle','Stern fitting','Stern reflector',
+                'Lens bracket','Lens socket','Aft lens','Skid foot','Wear shoe'):
+            keep=True
         if key=='Radome' and o.name.split('.')[0] in ('Fixed spindle','Spindle seat','Spindle seal','Array carrier'):
+            keep=True
+        # Keep the chain of contact from the frame to the rope at both
+        # detail levels. The small pins and spliced eye bridge the clevis.
+        if key in ('AnchorL','AnchorR') and o.name.split('.')[0] in (
+                'Release pin','Line eye','Eye whipping','Beam socket','Swaged socket','Stay foot'):
             keep=True
         if key=='TubeKit':
             keep=o.name.split('.')[0] in ('Fibre case','Tail stripe','Overmould','Cover','Cheek pad','Grip moulding','Optical group','Receiver','Sight shoe','Receiver lens')

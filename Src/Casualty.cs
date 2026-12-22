@@ -206,6 +206,7 @@ namespace AH16N {
     }
     internal sealed partial class Rider {
         internal void StartCollapse(V[] pos,V origin,Q align){
+            seated=-1;
             for(int i=0;i<16;i++){
                 pos[i]=origin+align*poseP[i];poseR[i]=align*poseR[i];
             }
@@ -226,6 +227,7 @@ namespace AH16N {
             }
         }
         internal void Drape(V[] pos){
+            seated=-1;
             Q Align(int id,V axis,V dir){
                 Q prior=poseR[id];
                 return dir.sqrMagnitude<.00001f?prior:(Q.FromToRotation(prior*axis,dir)*prior).normalized;

@@ -12,6 +12,8 @@ namespace AH16N {
         struct Cover {
             public Renderer item;
             public UnitPart parent;
+            public GameObject go;
+            public Transform surface,owner;
             public bool relayer;
             public int layer;
             public ShadowCastingMode mode;
@@ -42,12 +44,16 @@ namespace AH16N {
                 part.GetComponentsInChildren(true,scratch);
                 foreach(var r in scratch){
                     if(!r||(!(r is MeshRenderer)&&!(r is SkinnedMeshRenderer))||r==visorScreen||r==mountGlass||!seen.Add(r))continue;
-                    int layer=r.gameObject.layer;
+                    var go=r.gameObject;
+                    int layer=go.layer;
                     if(layer!=0&&layer!=3&&layer!=14&&layer!=15)continue;
-                    if(r.name=="Sight interface"||r.name=="LB_GauFlash")continue;
+                    string label=r.name;
+                    if(label=="Sight interface"||label=="LB_GauFlash")continue;
                     var owner=r.GetComponentInParent<UnitPart>();
                     if(!owner||owner.parentUnit!=a)continue;
-                    bodyItems.Add(new Cover{item=r,parent=owner});
+                    // A component keeps its GameObject and Transform. Its
+                    // actual hierarchy and attachment are checked every pass.
+                    bodyItems.Add(new Cover{item=r,parent=owner,go=go,surface=r.transform,owner=owner.transform});
                 }
             }
             scratch.Clear();skinTime=Time.unscaledTime+.65f;
@@ -57,7 +63,7 @@ namespace AH16N {
             for(int i=altered.Count-1;i>=0;i--){
                 var part=altered[i];var r=part.item;
                 if(!r)continue;
-                if(part.relayer)r.gameObject.layer=part.layer;
+                if(part.relayer)part.go.layer=part.layer;
                 else if(part.forced)r.forceRenderingOff=false;
                 else r.shadowCastingMode=part.mode;
             }
@@ -71,26 +77,26 @@ namespace AH16N {
             if(!visorLive||!cam)return;
             try{
                 var manager=CameraStateManager.i;
-                if(!CanSee(manager))return;
                 bool main=cam==eye;
                 bool feed=IRSlot(cam)>=0;
-                bool cabin=cam==manager.cockpitCamRender;
-                if(!main&&!feed&&!cabin)return;
+                bool cabin=manager&&cam==manager.cockpitCamRender;
+                if((!main&&!feed&&!cabin)||!CanSee(manager))return;
                 if(inProgress||altered.Count!=0)RestoreFrame();
                 inProgress=cam;
                 for(int i=0;i<bodyItems.Count;i++){
                     var part=bodyItems[i];var r=part.item;
-                    if(!r||!r.enabled||r.forceRenderingOff||!part.parent||
-                        part.parent.IsDetached()||!r.gameObject.activeInHierarchy||
-                        !r.transform.IsChildOf(part.parent.transform))continue;
+                    if(!r||!r.enabled)continue;
+                    if(cabin){
+                        part.layer=part.go.layer;
+                        if(part.layer!=0&&part.layer!=15)continue;
+                    }
+                    if(r.forceRenderingOff||!part.parent||part.parent.IsDetached()||
+                        !part.go.activeInHierarchy||!part.surface.IsChildOf(part.owner))continue;
                     // The cabin is rendered intact by the native near camera.
                     // Stock stores on the default layer join it for this pass only.
                     if(cabin){
-                        int layer=r.gameObject.layer;
-                        if(layer==0||layer==15){
-                            part.layer=layer;part.relayer=true;
-                            altered.Add(part);r.gameObject.layer=14;
-                        }
+                        part.relayer=true;
+                        altered.Add(part);part.go.layer=14;
                         continue;
                     }
                     part.mode=r.shadowCastingMode;
@@ -120,10 +126,12 @@ namespace AH16N {
         float nvGain=.69f,nvOutput=.60f;
         void SetProjection(Camera cam){
             Vector4 w0=Vector4.zero,w1=Vector4.zero;
+            float now=Time.unscaledTime;
             for(int k=0;k<6;k++){
                 var l=lenses[k];
-                float v=l.usable?Mathf.Clamp01(1.5f-(Time.unscaledTime-l.sampled)*4.5f):0;
-                apertureAxes[k].w=l.usable?1:0;
+                bool usable=l.usable;
+                float v=usable?Mathf.Clamp01(1.5f-(now-l.sampled)*4.5f):0;
+                apertureAxes[k].w=usable?1:0;
                 if(k<4)w0[k]=v;else w1[k-4]=v;
             }
             float day=LevelInfo.i?Mathf.InverseLerp(.012f,.43f,LevelInfo.i.GetAmbientLight()):1;

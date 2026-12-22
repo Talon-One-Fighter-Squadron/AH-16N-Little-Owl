@@ -1,5 +1,4 @@
 using UnityEngine;
-using U=UnityEngine.Object;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector3;
 using Q=UnityEngine.Quaternion;
@@ -104,15 +103,14 @@ namespace AH16N {
             GroundRoute chosen=null;
             PilotDismounted pilot=null;
             V first=default;
-            foreach(var candidate in U.FindObjectsByType<PilotDismounted>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
-                if(!candidate||!candidate.rb||candidate.disabled||!candidate.IsServer||
-                    candidate.NetworkHQ!=a.NetworkHQ||candidate.IsSlung()||
-                    candidate.animationState==PilotDismounted.PilotState.dead||
-                    (caught?.GetValue(candidate) is bool capt&&capt)||
-                    (waterFlag?.GetValue(candidate) is bool wet&&wet))continue;
-                bool down=landed?.GetValue(candidate) is float age&&age>.2f;
+            V centre=a.transform.position;
+            foreach(var candidate in LittleOwl.Pilots){
+                if(!candidate||!candidate.rb)continue;
+                V pos=candidate.rb.position;
+                if((pos-centre).sqrMagnitude>241||!Available(a,candidate)||waterFlag(candidate))continue;
+                bool down=landed(candidate)>.2f;
                 if(!down&&candidate.animationState!=PilotDismounted.PilotState.landing)continue;
-                V pos=candidate.rb.position,local=a.transform.InverseTransformPoint(pos);
+                V local=a.transform.InverseTransformPoint(pos);
                 float d=Flat(local).magnitude;
                 if(d>best||Abs(local.y)>4||Abs(candidate.rb.linearVelocity.y)>.92f||
                     !Stand(pos,false,out V floor,out _)||Abs(pos.y-floor.y)>1.04f)continue;
@@ -199,7 +197,7 @@ namespace AH16N {
             return lastSafe;
         }
         internal void CancelOnFoot(){
-            if(p&&owned&&p.rb&&!p.disabled&&!Captured){
+            if(p&&owned&&p.rb&&!p.disabled&&!HandedOff){
                 V floor=ExitPoint();
                 if((floor-walk.floor.ToLocalPosition()).sqrMagnitude>.0001f)walkingVelocity=V.zero;
                 V exit=floor+V.up*.412f;

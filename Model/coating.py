@@ -40,7 +40,18 @@ for o in ITEMS:
         for face in me.polygons:
             for j in face.loop_indices:
                 x,y,z=me.vertices[me.loops[j].vertex_index].co
-                if name=='Nose avionics cover':u=3.36+1.64*x;v=1.012+1.625*z
+                if o.parent.name=='Cowl':
+                    # Unmarked lacquer above the original hatch layout. The
+                    # raked end, roof and sides each need two independent axes.
+                    nrm=face.normal
+                    if abs(nrm.y)>max(abs(nrm.x),abs(nrm.z)):u=-1.16+x;v=z+.742
+                    elif abs(nrm.z)>abs(nrm.x):u=y-.325;v=3.106+x
+                    else:u=y-.325;v=z+.698
+                elif name=='Dorsal saddle' and abs(face.normal.z)>.84:
+                    # Unroll the nearly horizontal crown and underside.
+                    # Side projection at the keel otherwise collapses to a line.
+                    u=y-.53;v=3.104+x
+                elif name=='Nose avionics cover':u=3.36+1.64*x;v=1.012+1.625*z
                 elif name=='Outer plank':u=2.65+1.52*(abs(x)-.45);v=.414+1.52*(y+.062)+.41*(z-.879)
                 elif name in ('Front roof','Upper sill','Cabin crown','Belly fairing'):
                     u=y;v=z+.104*(.6-abs(x))*(1 if z>1 else -1)

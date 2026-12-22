@@ -119,7 +119,7 @@ public static partial class LB {
         shaft=mast.GetComponent<RotorShaft>();wm=cock.GetComponent<WeaponManager>();
         head=Use("rotorhub_visible",mast,mast.position,"Rotating head");
         Use("hinge1",head,V.zero,"Hinge 1",true);
-        Use("tailRotorBlades",fan,new V(-.245f,.42f,-5.077f),"Tail rotor");
+        Use("tailRotorBlades",fan,new V(-.365f,.379f,-5.077f),"Tail rotor");
         Use("tailRotorThrustVector",fan,fan.position,"Tail thrust").rotation=Q.Euler(0,-90,0);
         Use("thrustDirection",mast,mast.position,"Downwash axis").rotation=Q.Euler(-90,0,0);
         Use("contactSparks",root,new V(0,-.81f,0),null,true);

@@ -12,6 +12,7 @@ namespace AH16N {
         readonly Transform head,box;
         readonly Aircraft aircraft;
         readonly LineRenderer wire;
+        readonly V[] wirePoints=new V[17];
         readonly Material finish;
         GlobalPosition cg,lastTop;
         V velocity,normal=V.up;
@@ -47,7 +48,7 @@ namespace AH16N {
             finish.DisableKeyword("_OCCLUSIONMAP");
             if(finish.HasProperty("_OcclusionMap"))finish.SetTexture("_OcclusionMap",Texture2D.whiteTexture);
             finish.SetFloat("_Metallic",.4f);finish.SetFloat("_Smoothness",.34f);
-            wire.sharedMaterial=finish;wire.positionCount=17;
+            wire.sharedMaterial=finish;wire.positionCount=wirePoints.Length;
             Park();
         }
         internal void Park(){
@@ -122,7 +123,7 @@ namespace AH16N {
             if(retract)goal=Dock;
             float error=goal-Paid;
             float speed=(retract?passenger>5?2.27f:3.17f:3.45f);
-            float target=Sign(error)*Min(speed,Sqrt(2f*4.3f*Abs(error)),Abs(error)*5.8f);
+            float target=Sign(error)*Min(Min(speed,Sqrt(2f*4.3f*Abs(error))),Abs(error)*5.8f);
             reel=MoveTowards(reel,target,dt*5.4f);
             float change=Clamp(reel*dt,Min(error,0),Max(error,0));
             if(Abs(error)<.003f){change=error;reel=0;}
@@ -207,8 +208,10 @@ namespace AH16N {
                 b=V.Lerp(a-head.up*(Paid+Hook),b,k);q=Q.Slerp(head.rotation,q,k);
             }
             box.SetPositionAndRotation(b,q);
+            bool show=Paid>Dock+.001f;
+            wire.enabled=show;
+            if(!show)return;
             V tip=b+q*V.up*Hook;
-            wire.enabled=Paid>Dock+.001f;
             var span=tip-a;
             float slack=Max(0,Paid-span.magnitude);
             // Free spans bow with speed. Slack is visible after touchdown.
@@ -216,10 +219,11 @@ namespace AH16N {
             V cross=V.ProjectOnPlane(-velocity,span);
             V curve=V.ClampMagnitude(cross*.004f,.16f)*Clamp01(Paid/8)+
                     (V.down*.36f+head.right*.89f)*bow;
-            for(int i=0;i<17;i++){
-                float t=i/16f;
-                wire.SetPosition(i,a+span*t+curve*(4*t*(1-t)));
+            for(int i=0;i<wirePoints.Length;i++){
+                float t=(float)i/(wirePoints.Length-1);
+                wirePoints[i]=a+span*t+curve*(4*t*(1-t));
             }
+            wire.SetPositions(wirePoints);
         }
         public void Dispose(){
             if(wire)Object.Destroy(wire.gameObject);

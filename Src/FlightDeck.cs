@@ -32,10 +32,12 @@ namespace AH16N {
         MeshRenderer Surface(string label)=>Node(label)?.GetComponent<MeshRenderer>();
         internal void Attach(Aircraft plane){
             a=plane;
-            foreach(var t in plane.GetComponentsInChildren<Transform>(true))
-                if(t.name.StartsWith("LB_",StringComparison.Ordinal))nodes[t.name]=t;
-                else if(t.name=="AH-16N pilot eye" && LittleOwl.EyeOffset!=null)
+            foreach(var t in plane.GetComponentsInChildren<Transform>(true)){
+                string label=t.name;
+                if(label.StartsWith("LB_",StringComparison.Ordinal))nodes[label]=t;
+                else if(label=="AH-16N pilot eye" && LittleOwl.EyeOffset!=null)
                     t.localPosition+=Vector3.up*(.01f*LittleOwl.EyeOffset.Value);
+            }
             shaft=plane.GetComponentInChildren<RotorShaft>(true);
             engine=plane.GetComponentInChildren<TurbineEngine>(true);
             mastPart=shaft?shaft.GetComponent<UnitPart>():null;
@@ -89,16 +91,17 @@ namespace AH16N {
             if(hooked||visorLive)StopHelmet();
         }
         void LateUpdate(){
-            if(!ready||!a||!a.rb){ResetShoes();if(visorLive)StopHelmet();return;}
+            if(!ready||!a||!a.rb){FinishLighting();ResetShoes();if(visorLive)StopHelmet();return;}
             ShoeFrame();HandleHelmet();
             float dt=Mathf.Min(.1f,Time.deltaTime);
             ReleaseWreck();
             if(dispenser&&!a.disabled)LiveCassettes(dispenser);
-            EvaluatePanels(false);ControlMotion(dt);AnimateHands(dt);
+            EvaluatePanels(false);FinishLighting();ControlMotion(dt);AnimateHands(dt);
             if(!a.LocalSim||a.Player==null||!GameManager.IsLocalAircraft(a)||Time.time<next)return;
             next=Time.time+.038f;
             if(!initialized){
                 initialized=true;
+                DentBuffer.Prepare();
                 // The native cockpit component has now connected its rendering
                 // and camera events. Only the local panel draws these textures.
                 auxFace.sharedMaterial=pfdFace.sharedMaterial;
@@ -112,6 +115,7 @@ namespace AH16N {
                 Backlight(0);
                 if(wasOn){
                     foreach(var page in new[]{pfd,aux,sys,radio,hover}){page.Clear();page.Flush();}
+                    radioMode=-1;
                     for(int i=0;i<4;i++)Lamp(i,false);
                 }
                 wasOn=false;return;
@@ -131,26 +135,38 @@ namespace AH16N {
             Lamp(3,test||mastOff||engineOff||mastPart.hitPoints<55f||enginePart.hitPoints<45f);
             bool full=t<1.6f||Time.time>=refreshSlow||pendingBoot||lastMode!=a.gearDeployed;
             lastMode=a.gearDeployed;pendingBoot=t<1.6f;
-            pfd.Clear();aux.Clear();
-            if(full){sys.Clear();radio.Clear();hover.Clear();refreshSlow=Time.time+.115f;}
+            bool redrawPrimary=true,redrawAux=true;
+            if(full)refreshSlow=Time.time+.115f;
             if(t<1.6f){
+                plot?.Invalidate();
+                pfd.Clear();aux.Clear();sys.Clear();hover.Clear();
                 Boot(pfd,"PRIMARY",t);Boot(aux,"NAVIGATION",t);
                 Boot(sys,"SYSTEMS",t);Boot(hover,"GROUND TRACK",t);
             }else{
-                DisplayPair();
+                redrawPrimary=DisplayPair(out redrawAux);
                 if(full){Systems(rotor,fuel,engineOff);LandingPage();}
             }
-            pfd.Flush();aux.Flush();
+            if(redrawPrimary)pfd.Flush();else pfd.BindSurface();
+            if(redrawAux)aux.Flush();else aux.BindSurface();
             UpdateRelay();
             if(full){
-                radio.Rect(0,0,320,35,steel);
-                radio.Text(10,8,"INTERCOM",ice,19);radio.Right(310,8,"AH-16N",white,19);
-                radio.Mid(160,49,a.gearDeployed?"LANDING":"FLIGHT",a.gearDeployed?amber:green,32);
-                radio.Mid(160,98,a.flightAssist?"ASSIST ON":"MANUAL",white,20);
-                sys.Flush();radio.Flush();hover.Flush();
+                sys.Flush();
+                // Brightness is a property on the renderer. The radio texture
+                // itself only changes when one of these two indicators does.
+                int mode=(a.gearDeployed?1:0)|(a.flightAssist?2:0);
+                if(mode!=radioMode){
+                    radio.ClearOutsideRows(0,35);
+                    radio.Rect(0,0,320,35,steel);
+                    radio.Text(10,8,"INTERCOM",ice,19);radio.Right(310,8,"AH-16N",white,19);
+                    radio.Mid(160,49,a.gearDeployed?"LANDING":"FLIGHT",a.gearDeployed?amber:green,32);
+                    radio.Mid(160,98,a.flightAssist?"ASSIST ON":"MANUAL",white,20);
+                    radio.Flush();radioMode=mode;
+                }else radio.BindSurface();
+                hover.Flush();
             }
         }
         bool pendingBoot,lastMode;
+        int radioMode=-1;
         float refreshSlow;
         static void Boot(Instrument face,string page,float t){
             int x=face.width/2,y=face.height/2;
@@ -166,24 +182,25 @@ namespace AH16N {
         void Flight(Instrument page){
             bool imp=PlayerSettings.unitSystem==PlayerSettings.UnitSystem.Imperial;
             var e=a.transform.eulerAngles;
-            var climb=a.rb.linearVelocity.y;
-            int heading=(R(e.y)+360)%360;
             var v=a.rb.linearVelocity;
+            var climb=v.y;
+            int heading=(R(e.y)+360)%360;
             int speed=R(new Vector2(v.x,v.z).magnitude*(imp?1.9438445f:3.6f));
             int alt=R(Mathf.Max(0,a.radarAlt)*(imp?3.28084f:1f));
             float pitch=-Mathf.DeltaAngle(0,e.x),bank=Mathf.DeltaAngle(0,e.z);
+            page.ClearOutsideRows(84,332);
             page.Horizon(pitch,bank);
             page.Rect(159,9,2,64,dim);page.Rect(319,9,2,64,dim);
             page.Mid(79,6,imp?"GS KT":"GS KPH",ice,19);
             page.Mid(240,6,"HDG",ice,19);
             page.Mid(401,6,imp?"RALT FT":"RALT M",ice,19);
-            page.Mid(79,31,speed.ToString(),white,42);
-            page.Mid(240,31,heading.ToString("000"),green,42);
-            page.Mid(401,31,alt.ToString(),white,42);
+            page.Mid(79,31,Digits(speed),white,42);
+            page.Mid(240,31,HeadingText(heading),green,42);
+            page.Mid(401,31,Digits(alt),white,42);
             for(int i=-20;i<=20;i+=5){
                 int x=240+i*10;
                 page.Rect(x-1,87,3,i%10==0?11:6,white);
-                if(i%10==0&&i!=0)page.Mid(x,102,((heading+i+360)%360).ToString("000"),white,17);
+                if(i%10==0&&i!=0)page.Mid(x,102,HeadingText((heading+i+360)%360),white,17);
             }
             page.Line(227,88,240,101,amber,4);page.Line(240,101,253,88,amber,4);
             page.Text(9,305,"P "+R(pitch).ToString("+0;-0;0"),white,18);
@@ -197,15 +214,17 @@ namespace AH16N {
         void Systems(float rpm,float fuel,bool engineOff){
             float kw=engineOff?0:Mathf.Max(0,engine.GetPower()*.001f);
             float torque=shaft?Mathf.Max(0,shaft.GetTorque()):0;
+            sys.ClearOutsideRows(0,44);
             sys.Rect(0,0,300,44,steel);sys.Mid(150,10,"SYSTEMS",ice,24);
             Row(57,"PWR KW",kw/423,R(kw),kw>423?amber:green);
             Row(117,"TQ %",torque/9500,R(torque/95),torque>9500?amber:green);
-            Row(177,"BAT %",power?power.GetCharge():0,R((power?power.GetCharge():0)*100),green);
+            float charge=power?power.GetCharge():0;
+            Row(177,"BAT %",charge,R(charge*100),green);
             Row(237,"FUEL KG",fuel,a.GetFuelQuantity().ToString("0.0",System.Globalization.CultureInfo.InvariantCulture),fuel<.16f?amber:green);
             sys.Text(11,308,"ROTOR",ice,22);
             sys.Right(290,304,R(rpm)+" RPM",rpm<431?amber:white,26);
         }
-        void Row(int y,string label,float u,int number,Color32 col)=>Row(y,label,u,number.ToString(),col);
+        void Row(int y,string label,float u,int number,Color32 col)=>Row(y,label,u,Digits(number),col);
         void Row(int y,string label,float u,string number,Color32 col){
             sys.Text(11,y+5,label,white,23);sys.Right(290,y,number,col,32);
             sys.Rect(11,y+39,279,7,steel);

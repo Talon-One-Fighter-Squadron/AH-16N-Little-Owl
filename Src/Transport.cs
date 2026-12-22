@@ -38,7 +38,32 @@ namespace AH16N {
         internal bool GroundDoorInUse=>Active&&(active||PickingUp||team.ammo>0);
         Pilot observer;
         readonly List<GameObject> removed=new List<GameObject>(),added=new List<GameObject>();
-        readonly List<MeshCollider> contacts=new List<MeshCollider>();
+        // Mesh names cross the native boundary as fresh managed strings. Cache
+        // the role while the mesh is unchanged, but still enforce it every frame
+        // when the game reparents parts or changes the active hardpoints.
+        readonly struct Contact {
+            internal readonly MeshCollider collider;
+            internal readonly Mesh mesh;
+            internal readonly bool bench,pylon;
+            internal Contact(MeshCollider collider,Mesh mesh){
+                this.collider=collider;this.mesh=mesh;
+                string name=mesh?mesh.name:string.Empty;
+                bench=name.StartsWith("LB_Hull_Bench",StringComparison.Ordinal);
+                pylon=name.StartsWith("LB_Hull_Pylon",StringComparison.Ordinal);
+            }
+        }
+        readonly List<Contact> contacts=new List<Contact>();
+        void SetContacts(bool aboard){
+            for(int i=0;i<contacts.Count;i++){
+                var contact=contacts[i];
+                var c=contact.collider;
+                if(!c)continue;
+                var mesh=c.sharedMesh;
+                if(!ReferenceEquals(mesh,contact.mesh))contacts[i]=contact=new Contact(c,mesh);
+                bool on=mesh&&(aboard?contact.bench:contact.pylon);
+                if(c.enabled!=on)c.enabled=on;
+            }
+        }
         void Hide(Transform tr){
             if(!tr||!tr.gameObject.activeSelf)return;
             removed.Add(tr.gameObject);tr.gameObject.SetActive(false);
@@ -73,9 +98,8 @@ namespace AH16N {
                 Include(arm.Find("LB_Bench"+suffix));
                 foreach(var m in arm.GetComponents<MeshCollider>()){
                     if(!m||!m.sharedMesh)continue;
-                    var n=m.sharedMesh.name;
-                    if(n.StartsWith("LB_Hull_Bench",StringComparison.Ordinal)||n.StartsWith("LB_Hull_Pylon",StringComparison.Ordinal))
-                        contacts.Add(m);
+                    var contact=new Contact(m,m.sharedMesh);
+                    if(contact.bench||contact.pylon)contacts.Add(contact);
                 }
             }
             if(air.pilots?.Length==2){
@@ -96,14 +120,14 @@ namespace AH16N {
             Finish();EndRoster();group=null;RemoveCue();
             foreach(var g in removed)if(g)g.SetActive(true);
             foreach(var g in added)if(g)g.SetActive(false);
-            foreach(var c in contacts)if(c)c.enabled=c.sharedMesh.name.StartsWith("LB_Hull_Pylon",StringComparison.Ordinal);
+            SetContacts(false);
             foreach(var r in riders)if(r!=null&&r.Root)Destroy(r.Root.gameObject);
             removed.Clear();added.Clear();contacts.Clear();
             air=null;team=null;hp=null;riders=null;enabled=false;
         }
         void LateUpdate(){
             if(!Active){Unfit();return;}
-            foreach(var c in contacts)if(c)c.enabled=c.sharedMesh&&c.sharedMesh.name.StartsWith("LB_Hull_Bench",StringComparison.Ordinal);
+            SetContacts(true);
             if(active){Cycle(Min(Time.deltaTime,.12f));DrawCue();return;}
             if(Time.time>=lockout)Status=Condition();
             Recall(Time.deltaTime);

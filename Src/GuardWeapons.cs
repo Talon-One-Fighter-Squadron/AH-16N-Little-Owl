@@ -23,11 +23,11 @@ namespace AH16N {
             hq.GetTargetsWithinRange(reports,who.transform,Sentry.Radius,false);
             float best=float.MaxValue;Unit pick=null;
             foreach(var t in reports){
-                if(t==null||!t.TryGetUnit(out Unit gv)||!Sentry.CanEngage(gv)||
-                    !who.Visible(gv)||Reserved(who,gv))continue;
+                if(t==null||!t.TryGetUnit(out Unit gv)||!who.InRange(gv))continue;
                 var diff=gv.transform.position-who.transform.position;
                 float weight=diff.magnitude+V.Angle(diff,who.transform.forward)*.74f;
-                if(weight>=best)continue;
+                // Only cast for a candidate that could beat the current choice.
+                if(weight>=best||!who.Unobstructed(gv)||Reserved(who,gv))continue;
                 best=weight;pick=gv;
             }
             return pick;
@@ -64,13 +64,15 @@ namespace AH16N {
         }
         V Eye=>transform.position+V.up*.457f;
         static V Centre(Unit g)=>g.rb?g.rb.worldCenterOfMass:g.transform.position;
-        internal bool Visible(Unit vehicle){
+        internal bool InRange(Unit vehicle){
             if(!CanEngage(vehicle)||vehicle.disabled||!vehicle.NetworkHQ||!unit||unit.disabled||!unit.NetworkHQ||
                 vehicle.NetworkHQ==unit.NetworkHQ||!unit.NetworkHQ.IsTargetPositionAccurate(vehicle,75))return false;
             var delta=Centre(vehicle)-Eye;
-            if(delta.sqrMagnitude<Minimum*Minimum||delta.sqrMagnitude>Radius*Radius)return false;
-            return !Physics.Linecast(Eye,Centre(vehicle),PhysicsLayers.StaticsMask,QueryTriggerInteraction.Ignore);
+            return !(delta.sqrMagnitude<Minimum*Minimum||delta.sqrMagnitude>Radius*Radius);
         }
+        internal bool Unobstructed(Unit vehicle)=>
+            !Physics.Linecast(Eye,Centre(vehicle),PhysicsLayers.StaticsMask,QueryTriggerInteraction.Ignore);
+        internal bool Visible(Unit vehicle)=>InRange(vehicle)&&Unobstructed(vehicle);
         bool ClearLane(V from,V direction){
             foreach(var mate in detail.soldiers){
                 if(!mate||mate==this||mate.lost)continue;

@@ -112,7 +112,12 @@ def inspect_mechanisms():
     # Include every azimuth and test the complete fixed assembly.
     pose('bearing clearance','Head',[(j,rotation('Head',(0,0,j))) for j in range(360)],vs=names('Radome'))
     assert report['motion']['bearing clearance']['collisions']==0, 'Spindle touches rotor head'
-    pose('tail rotor','TailRotor',[(j,rotation('TailRotor',(j,0,0))) for j in range(0,180,2)],skipFixed=('Tail gearbox',))
+    # Check the entire swept assembly against the fixed gearbox. Only the
+    # coaxial journal makes intentional contact with its mating cap.
+    center=Matrix.Translation(tr)
+    sweep=[(j,center@Matrix.Rotation(rad(j),4,tailTilt@V((1,0,0)))@center.inverted()) for j in range(360)]
+    pose('tail rotor','TailRotor',sweep,skipMoving=('Tail axle',))
+    assert not report['motion']['tail rotor']['collisions'], 'Tail drive clearance'
     pose('sensor elevation','OpticalBall',[(i,rotation('OpticalBall',(i,0,0))) for i in range(-19,93)],vs=names('Gimbal'))
     pose('sensor heading','OpticalBall Gimbal',[(i,rotation('Gimbal',(0,0,i))) for i in range(-142,143,2)],skipFixed=('Azimuth flange','Camera plinth'))
     for s in ('L','R'):

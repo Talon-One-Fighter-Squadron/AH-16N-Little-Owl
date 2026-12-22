@@ -30,6 +30,7 @@ namespace AH16N {
             new V(.108f,.609f,-.056f),new V(.135f,.601f,.287f),new V(.115f,.197f,.233f)
         };
         static readonly M basis=M.TRS(new V(.268f,0,-.16f),Q.Euler(0,180,0),V.one);
+        static readonly float[] lengths=new float[bind.Length];
         static readonly M[] inverse=Bind();
         static M[] Bind(){
             var from=new M[16];
@@ -37,6 +38,7 @@ namespace AH16N {
                 int limb=i<4?-1:(i-4)%6;
                 V axis=limb==2?(i==6?new V(.029f,-.067f,.092f):new V(-.034f,-.029f,.086f)):
                     limb==0||limb==1||limb==3||limb==4?bind[i+1]-bind[i]:V.down;
+                if(limb==0||limb==1||limb==3||limb==4)lengths[i]=axis.magnitude;
                 Q q=Q.FromToRotation(V.down,axis);
                 from[i]=M.TRS(bind[i],q,V.one).inverse*basis;
             }
@@ -105,12 +107,15 @@ namespace AH16N {
             uniform.SetPropertyBlock(props);
         }
         public void Place(V center,Q yaw,float scale=1){
-            Root.SetPositionAndRotation(center,yaw);Root.localScale=V.one*scale;
+            Root.SetPositionAndRotation(center,yaw);
+            V size=V.one*scale;
+            if(!Root.localScale.Equals(size))Root.localScale=size;
         }
         internal Move lastPose;
         V[] fallen;Q[] turned;
         float blendUp;
         internal void Recover(Rider other){
+            seated=-1;
             fallen=new V[16];turned=new Q[16];
             Q diff=Q.Inverse(Root.rotation)*other.Root.rotation;
             for(int i=0;i<16;i++){
@@ -147,10 +152,9 @@ namespace AH16N {
             return new V((i<3?-1:1)*(1.076f+(i%3==1?.049f:0)),-.194f,.031f+.577f*(1-i%3));
         }
         public static float Size(int i)=>i>=6?.919f:i%3==1?.971f:.993f;
-        static float Length(int i)=>(bind[i+1]-bind[i]).magnitude;
         void Chain(int i,V a,V goal,V pole,Q end){
-            float r=native?Length(i):i==4||i==10?.302f:.431f;
-            float s=native?Length(i+1):i==4||i==10?.27f:.404f;
+            float r=native?lengths[i]:i==4||i==10?.302f:.431f;
+            float s=native?lengths[i+1]:i==4||i==10?.27f:.404f;
             V f=goal-a;float d=Clamp(f.magnitude,Abs(r-s)+.001f,r+s-.0003f);f.Normalize();
             V outwards=V.ProjectOnPlane(pole,f).normalized;
             float k=(d*d+r*r-s*s)/(2*d);
@@ -176,13 +180,23 @@ namespace AH16N {
             public float pressureL,pressureR,anchorL,anchorR,foldL,foldR;
             public float leanForward,leanSide,twistBody,watchSide,lookDown,stow;
         }
+        // A resting passenger's legs are entirely seat-relative. The upper
+        // body, gaze, weapon, sling and aircraft transform still update every
+        // frame. Invalidate the seated pose on all other animation paths.
+        int seated=-1;
         public void Sit(int idx,Transform air,float now){
             Place(air.TransformPoint(Seat(idx)),air.rotation*Facing(idx),Size(idx));
-            Pose(new Move{idx=idx,now=now});
+            var move=new Move{idx=idx,now=now};
+            AnimatePose(in move,seated==idx&&fallen==null&&native);
+            seated=fallen==null?idx:-1;
         }
         // Endpoints are offsets from the pelvis, including during the transition
         // from the moving line to the decelerating run and outside knee plant.
         public void Pose(Move m){
+            seated=-1;
+            AnimatePose(in m,false);
+        }
+        void AnimatePose(in Move m,bool fixedLegs){
             lastPose=m;
             int idx=m.idx;
             float now=m.now,seed=idx*2.438f;
@@ -235,52 +249,54 @@ namespace AH16N {
             Bone(3,gun,gunRot);
             for(int j=0;j<2;j++){
                 int a=4+6*j,l=a+3,k=j==0?-1:1;
-                V hip=Dir(l);
-                float toe=.308f+.048f*Sin(seed+k*.773f);
-                V foot=new V(k*.157f,-.435f+.012f*Sin(seed+1.25f*k),toe);
-                if(idx==6)foot=new V(k*.101f,-.296f,.357f);
-                if(idx==7)foot=new V(k*.117f,-.269f,.388f);
-                Q ankle=Q.Euler(idx>=6?6:14+9*Sin(k*2f+seed),k*9,0);
-                foot=V.Lerp(foot,new V(k*.113f,-.438f,.352f),leanIn);
-                foot=V.Lerp(foot,m.boots+new V(k*(.054f+.066f*m.brake),.012f*k*(1-m.brake),-.016f-.077f*m.brake),m.hang);
-                ankle=Q.Slerp(ankle,Q.Euler(8-19*m.brake,k*10,k*6),m.hang);
-                float cycle=Repeat(m.walk+(j==0?.5f:0),1);
-                float swing=cycle<.5f?0:Sin((cycle-.5f)*PI*2);
-                float slide=cycle<.5f?.5f-2*cycle:Blend(2*cycle-1)-.5f;
-                // The sole moves rearward at running speed during stance.
-                V planted=new V(k*(.117f+.048f*m.landing),-.708f+.185f*m.landing+.146f*m.run*swing,.626f*slide*m.run+.042f);
-                bool down=(j==0)==((idx&1)==1);
-                float height=(idx&1)==1?.422f:.412f;
-                V crouch=down?new V(k*.19f,(j==0?.227f:.222f)-height,-.255f):new V(k*.17f,.102f-height,.354f);
-                if(m.patrol>0){
-                    planted=new V(k*.117f,-.604f,.042f)-m.offset;
-                    crouch-=m.offset;
+                if(!fixedLegs){
+                    V hip=Dir(l);
+                    float toe=.308f+.048f*Sin(seed+k*.773f);
+                    V foot=new V(k*.157f,-.435f+.012f*Sin(seed+1.25f*k),toe);
+                    if(idx==6)foot=new V(k*.101f,-.296f,.357f);
+                    if(idx==7)foot=new V(k*.117f,-.269f,.388f);
+                    Q ankle=Q.Euler(idx>=6?6:14+9*Sin(k*2f+seed),k*9,0);
+                    foot=V.Lerp(foot,new V(k*.113f,-.438f,.352f),leanIn);
+                    foot=V.Lerp(foot,m.boots+new V(k*(.054f+.066f*m.brake),.012f*k*(1-m.brake),-.016f-.077f*m.brake),m.hang);
+                    ankle=Q.Slerp(ankle,Q.Euler(8-19*m.brake,k*10,k*6),m.hang);
+                    float cycle=Repeat(m.walk+(j==0?.5f:0),1);
+                    float swing=cycle<.5f?0:Sin((cycle-.5f)*PI*2);
+                    float slide=cycle<.5f?.5f-2*cycle:Blend(2*cycle-1)-.5f;
+                    // The sole moves rearward at running speed during stance.
+                    V planted=new V(k*(.117f+.048f*m.landing),-.708f+.185f*m.landing+.146f*m.run*swing,.626f*slide*m.run+.042f);
+                    bool down=(j==0)==((idx&1)==1);
+                    float height=(idx&1)==1?.422f:.412f;
+                    V crouch=down?new V(k*.19f,(j==0?.227f:.222f)-height,-.255f):new V(k*.17f,.102f-height,.354f);
+                    if(m.patrol>0){
+                        planted=new V(k*.117f,-.604f,.042f)-m.offset;
+                        crouch-=m.offset;
+                    }
+                    planted.y+=(j==0?m.soleL:m.soleR)*(1-swing);
+                    planted=V.Lerp(planted,crouch,m.kneel);
+                    // Swing the leading boot out first, then draw the other
+                    // beneath the hips. Keep both hands on the rifle.
+                    float extension=ready;
+                    if(m.dismount&&m.stepOff<1){
+                        bool lead=(idx&1)==j;
+                        extension=Blend((m.stepOff-(lead?.20f:.34f))/(lead?.59f:.66f));
+                        float strideOut=Sin(PI*extension);
+                        planted+=new V(0,lead?.025f*strideOut:.092f*strideOut,(lead?.195f:.072f)*strideOut);
+                    }
+                    foot=V.Lerp(foot,planted,extension);
+                    Q shoe=Q.Euler(32*swing*m.run,k*7,0);
+                    if(down)shoe=Q.Slerp(shoe,Q.Euler(66,k*9,0),m.kneel);
+                    V shoeUp=j==0?m.soleNormalL:m.soleNormalR;
+                    if(shoeUp.sqrMagnitude>.5f)shoe=Q.Slerp(Q.identity,Q.FromToRotation(V.up,shoeUp),m.kneel)*shoe;
+                    ankle=Q.Slerp(ankle,shoe,extension);
+                    float anchor=m.planted?1:j==0?m.anchorL:m.anchorR;
+                    if(anchor>0){
+                        foot=V.Lerp(foot,j==0?m.leftPlant:m.rightPlant,anchor);
+                        ankle=Q.Slerp(ankle,j==0?m.leftRotation:m.rightRotation,anchor);
+                    }
+                    V pole=new V(k*(.13f+m.kneel*.09f),.12f+.53f*(j==0?m.foldL:m.foldR),1);
+                    if(down)pole=V.Lerp(pole,new V(k*.16f,-1,.63f),Blend(m.kneel));
+                    Chain(l,hip,foot,pole,ankle);
                 }
-                planted.y+=(j==0?m.soleL:m.soleR)*(1-swing);
-                planted=V.Lerp(planted,crouch,m.kneel);
-                // Swing the leading boot out first, then draw the other
-                // beneath the hips. Keep both hands on the rifle.
-                float extension=ready;
-                if(m.dismount&&m.stepOff<1){
-                    bool lead=(idx&1)==j;
-                    extension=Blend((m.stepOff-(lead?.20f:.34f))/(lead?.59f:.66f));
-                    float strideOut=Sin(PI*extension);
-                    planted+=new V(0,lead?.025f*strideOut:.092f*strideOut,(lead?.195f:.072f)*strideOut);
-                }
-                foot=V.Lerp(foot,planted,extension);
-                Q shoe=Q.Euler(32*swing*m.run,k*7,0);
-                if(down)shoe=Q.Slerp(shoe,Q.Euler(66,k*9,0),m.kneel);
-                V shoeUp=j==0?m.soleNormalL:m.soleNormalR;
-                if(shoeUp.sqrMagnitude>.5f)shoe=Q.Slerp(Q.identity,Q.FromToRotation(V.up,shoeUp),m.kneel)*shoe;
-                ankle=Q.Slerp(ankle,shoe,extension);
-                float anchor=m.planted?1:j==0?m.anchorL:m.anchorR;
-                if(anchor>0){
-                    foot=V.Lerp(foot,j==0?m.leftPlant:m.rightPlant,anchor);
-                    ankle=Q.Slerp(ankle,j==0?m.leftRotation:m.rightRotation,anchor);
-                }
-                V pole=new V(k*(.13f+m.kneel*.09f),.12f+.53f*(j==0?m.foldL:m.foldR),1);
-                if(down)pole=V.Lerp(pole,new V(k*.16f,-1,.63f),Blend(m.kneel));
-                Chain(l,hip,foot,pole,ankle);
                 V arm=Upper(a);
                 V grip=gun+gunRot*new V(k*.026f,.074f+k*.056f,.04f);
                 V low=gun+gunRot*(j==0?new V(-.032f,.038f,.054f):new V(.023f,-.113f,.078f));

@@ -5,10 +5,8 @@ def skin(y,z,s,ofs=0):
 def tail(y,z,s,ofs=0):
     w,c,h=interp(y,boomT)
     return V((s*(w*max(0,1-abs((z-c)/h)**(2/.87))**(.87/2)+ofs),y,z))
-def cow(y,z,s,ofs=0):
-    w,c,h=interp(y,cowl)
-    return V((s*(w*(max(0,1-abs((z-c)/h)**(2/.424)))**(.424/2)+ofs),y,z))
 def hatch(n,fn,s,y,z,w,h,r,m='Panel',bolts=True):
+    inset=n in ('Drive fastener','Drive sight housing') or fn is saddle_at
     r=min(r,w*.45,h*.45)
     T=[(y+sy*(w*.5-r)+r*cos(t),z+sz*(h*.5-r)+r*sin(t)) for j,(sy,sz) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]) for t in span(j*pi*.5,(j+1)*pi*.5,4)]
     # A uniform conformal grid preserves surface normals at glancing angles.
@@ -16,14 +14,14 @@ def hatch(n,fn,s,y,z,w,h,r,m='Panel',bolts=True):
     U=[y-w/2+r-r*cos(t) for t in span(0,pi/2,4)[:-1]]+U+[y+w/2-r+r*sin(t) for t in span(0,pi/2,4)[1:]]
     def platePoint(u,v):
         f=max(abs(u-y)-w/2+r,0)
-        return fn(u,z+(h*.5-r+sqrt(max(0,r*r-f*f)))*v,s,.0036)
+        return fn(u,z+(h*.5-r+sqrt(max(0,r*r-f*f)))*v,s,.00128 if inset else .0036)
     P=[platePoint(u,1) for u in U]+[platePoint(U[-1],k) for k in span(1,-1,8)[1:-1]]+[platePoint(u,-1) for u in reversed(U)]+[platePoint(U[0],k) for k in span(-1,1,8)[1:-1]]
     tube(n+' gasket',P,.0021,'Rubber',5,True)
-    patch(n,platePoint,U,span(-1,1,8),m,s<0)
+    patch(n,platePoint,U,span(-1,1,8),m,s<0,.002 if n=='Drive sight housing' or fn is saddle_at else 0)
     if bolts:
         for a in (-1,1):
             for b in (-1,1):
-                p=fn(y+a*(w*.5-r*.69),z+b*(h*.5-r*.69),s,.005)
+                p=fn(y+a*(w*.5-r*.69),z+b*(h*.5-r*.69),s,.00148 if inset else .005)
                 rivet(p,(s,0,0),.0044,'Gunmetal')
 def shellstrip(s,y0,z0,y1,z1,n):
     YZ=[(y0+(y1-y0)*k,z0+(z1-z0)*k) for k in span(0,1,n)]
@@ -87,45 +85,40 @@ for s in (-1,1):
         y=.622+.031*j
         tube('Engine slot',[skin(y-.013,1.668,s,.009),skin(y+.003,1.719,s,.009)],.005,'Gunmetal',6)
     part('Cowl')
-    for y in (.328,.832,1.312):
-        tube('Cowl seam',[skirt(y,a,s,.0015) for a in span(0,2.34,29)],.0017,'Seal',8)
-        for a in span(.421,2.33,9):rivet(skirt(y+.009,a,s,.002),(s*sin(a),0,cos(a)),.0032,'Gunmetal',6)
-    hatch('Drive sight housing',cow,s,.681,2.425,.198,.122,.014,'Panel')
-    hatch('Service port',cow,s,1.248,2.418,.124,.084,.01,'Gunmetal')
-    p=cow(1.248,2.414,s,.009)
-    rod('Port',(s*.276,1.248,2.414),p+V((s*.012,0,0)),.032,'Parker',20,.026)
-    dimring('Start port lip',p+V((s*.01,0,0)),(s,0,0),.028,.003,'Titanium')
-    tube('Panel sole',[cow(y,2.189,s,.002) for y in span(.36,1.328,26)],.002,'Seal',8)
+    if s>0:
+        for y in (.294,1.166):
+            tube('Cowl seam',cowlLoop(y,0,-.0008),.0015,'Seal',6,True)
+    for y in (.303,1.156):
+        for z in span(2.201,interp(y,cowl)[2]-.054,5):
+            rivet(cow(y,z,s,.00025),(s,0,0),.0032,'Gunmetal',6)
+    hatch('Drive sight housing',cowlHatch,s,1.122,2.353,.119,.079,.009,'Panel',False)
     part('Boom')
     # linear seams, inspection holes, station rings and lettering
-    for y in (2.544,2.82,3.415,4.312,4.868):
+    for y in (2.544,2.82,3.415,4.312,4.773):
         part('Saddle' if y<2.567 else 'Boom')
         w,c,h=interp(y,boomT)
         arr=[(s*(w+.0015)*spow(sin(a),.87),y,c+(h+.0015)*spow(cos(a),.87)) for a in span(0,pi,24)]
         tube('Tailcone station',arr,.0017,'Seal',8)
         for a in span(.18,2.94,9):
-            rivet((s*(w+.001)*spow(sin(a),.87),y+.008,c+(h+.001)*spow(cos(a),.87)),(s*sin(a),0,cos(a)),.0032,'Parker')
+            if y>4.75:
+                # Sink the short shank into the actual elliptical wall at its
+                # own station. The skin slopes downward between panel rows.
+                w2,c2,h2=interp(y+.008,boomT)
+                p=V((s*w2*spow(sin(a),.87),y+.008,c2+h2*spow(cos(a),.87)))
+                normal=V((s*sin(a),0,cos(a)))
+                rod('Collar stud',p-.0018*normal,p+.00095*normal,.0031,'Parker',7,.0026)
+            else:rivet((s*(w+.001)*spow(sin(a),.87),y+.008,c+(h+.001)*spow(cos(a),.87)),(s*sin(a),0,cos(a)),.0032,'Parker')
     def axisZ(y):return interp(y,boomT)[1]
-    tube('Lower tail joint',[tail(y,axisZ(y)-.086,s,.002) for y in span(2.575,4.968,37)],.0019,'Seal',8)
+    tube('Lower tail joint',[tail(y,axisZ(y)-.086,s,.002) for y in span(2.575,4.792,37)],.0019,'Seal',8)
     label('army',(0,3.203,axisZ(3.203)+.008),(0,s,0),Z,.134,w=1.016,bend=lambda v:tail(v.y,v.z+axisZ(v.y)-axisZ(3.203),s,.003),nx=43,ny=9)
     part('Saddle')
-    def filletSkin(y,z,s,ofs=0):
-        base=interp(y,fair)[0];hi=axisZ(y)+interp(y,boomT)[2]
-        return fairing(y,2/pi*math.asin(max(0.,min(1.,(z-base)/(hi-base)))))+V((s*ofs,0,0))
+    filletSkin=saddle_at
     hatch('Rotor drive hatch',filletSkin,s,1.71,1.965,.174,.116,.017,'Carbon')
     hatch('Detail panel',filletSkin,s,2.147,1.806,.242,.088,.026,'Carbon',False)
     hatch('Circular panel',filletSkin,s,1.028,2.048,.119,.119,.058,'Panel',False)
     hatch('Tail sight',filletSkin,s,2.404,1.831,.083,.083,.04,'Carbon',False)
     part('Boom')
-    hatch('Drive fastener',tail,s,4.57,axisZ(4.57),.165,.057,.006,'Carbon')
-    part('Fin')
-    for a in span(.02,.984,17):
-        part('Fin')
-        rivet((s*.046,4.392+a*.677,1.667+a*1.22),(s,0,0),.0033)
-        part('Heel')
-        rivet((s*.038,4.445+a*.373,1.607-a*.807),(s,0,0),.0033)
-    part('Fin')
-    tube('Fin leading strip',[(s*.031,4.363,1.677),(s*.031,5.049,2.886)],.006,'Parker',7)
+    if s>0:hatch('Drive fastener',tail,s,4.57,axisZ(4.57),.165,.057,.006,'Carbon')
     part('Post'+side)
     # Airframe rails, grips, canopy and reinforcing strips
     for a in span(46,116,13):rivet(hull(crow(a)+.048,a,s,.005),(s,0,0),.0048)
@@ -192,17 +185,6 @@ rod('VHF aerial',(0,2.089,2.108),(0,2.124,2.345),.012,'Gunmetal',10,.008)
 for s in (-1,1):
     beam('Aerial vane',(-.169,2.124+s*.175,2.345),(.169,2.124-s*.175,2.345),.021,.007,'Gunmetal',.001)
 rod('Aerial junction',(0,2.124,2.337),(0,2.124,2.355),.021,'Parker',10)
-part('Fin')
-for z in (1.532,1.596):
-    rod('Tail bearing rod',(-.122,5.117,z),(.106,5.117,z),.013,'Titanium',10)
-for s in (-1,1):
-    part('Heel')
-    tube('Tail brace',[(s*.04,4.86,1.592),(s*.062,4.895,1.524),(s*.061,4.955,1.383)],.009,'Gunmetal',8)
-    part('Fin')
-    tube('Tail vane strip',[(s*.046,4.579,1.737),(s*.046,5.174,2.825)],.003,'Gunmetal',6)
-
-
-rod('Tail cone cap',(0,5.079,1.65),(0,5.213,1.65),.091,'Gunmetal',24,.063)
 part('Engine')
 for y,r,t,m in [(1.797,.195,.008,'Gunmetal'),(1.828,.184,.006,'Parker'),(1.936,.171,.003,'Burnt')]:
     dimring('Heat shield ring',(0,y,jetZ),(0,1,0),r,t,m,30)
