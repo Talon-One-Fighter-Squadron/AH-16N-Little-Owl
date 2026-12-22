@@ -7,12 +7,13 @@ using UnityEngine;
 using NuclearOption.PhysicalHUD;
 
 namespace AH16N {
-    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.5")]
+    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.6")]
     public sealed partial class LittleOwl:BaseUnityPlugin {
         const string Id="local.littleowl.flightdeck";
         public const string Key="AH16N_LittleOwl";
         internal static ManualLogSource Log;
         internal static ConfigEntry<int> EyeOffset;
+        static ConfigEntry<int> cyclicSoftening,pedalSoftening,leverSmoothing;
         Harmony patches;
         internal static bool IsBird(Aircraft a) => a && ((Unit)a).definition && ((Unit)a).definition.jsonKey==Key;
         void Awake(){
@@ -20,9 +21,22 @@ namespace AH16N {
             EyeOffset=Config.Bind("Cockpit","EyeHeightOffsetCm",0,
                 new ConfigDescription("Little Owl seated eye height adjustment in cm. Zero aligns with the pilot's helmet. Positive raises the view. Applied on spawn.",
                     new AcceptableValueRange<int>(-10,5)));
+            cyclicSoftening=Config.Bind("Handling","CyclicSofteningPercent",14,
+                new ConfigDescription("Reduce pitch and roll sensitivity near center by this percentage. Full response from half stick. Zero turns off the stick curve.",
+                    new AcceptableValueRange<int>(0,25)));
+            pedalSoftening=Config.Bind("Handling","PedalSofteningPercent",12,
+                new ConfigDescription("Reduce yaw sensitivity near center by this percentage. Full response from half travel. Zero turns off the pedal curve.",
+                    new AcceptableValueRange<int>(0,25)));
+            leverSmoothing=Config.Bind("Handling","CollectiveSmoothingMs",25,
+                new ConfigDescription("Smoothing time in milliseconds for small collective movements. Big steps and both stops stay immediate. Zero turns it off.",
+                    new AcceptableValueRange<int>(0,70)));
             patches=new Harmony(Id);
             Patch(typeof(Rewired.InputManager_Base),"Awake",nameof(Controls));
             Patch(typeof(Aircraft),"Awake",nameof(OnAirframe),true);
+            Patch(typeof(Aircraft),"FilterInputs",nameof(PilotResponse));
+            RotorInflow.Install(patches,Logger);
+            RotorBalance.Install(patches,Logger);
+            FlightDeck.InstallScrapeGuard(patches);
             Patch(typeof(TurbineEngine),"UseFuel",nameof(RunningFuel));
             Patch(typeof(UnitCargo),"SetLimits",nameof(FitPod),true);
             Patch(typeof(CarriedUnit),"Deploy",nameof(SideRelease));
@@ -50,9 +64,9 @@ namespace AH16N {
             var dock=AccessTools.Method(typeof(PhysicalHUDAppManager),"UpdateVisorDocking");
             if(dock!=null)patches.Patch(dock,prefix:new HarmonyMethod(typeof(LittleOwl),nameof(GlassFocus)),
                 postfix:new HarmonyMethod(typeof(LittleOwl),nameof(RestoreVisor)));
-            Log.LogInfo("Installed Little Owl avionics and skid support.");
+            Log.LogInfo("Installed Little Owl avionics and skid support. Adaptive cyclic and pedal response enabled.");
         }
-        void OnDestroy(){patches?.UnpatchSelf();}
+        void OnDestroy(){patches?.UnpatchSelf();BasketArt.Release();}
         void Patch(Type type,string method,string callback,bool after=false){
             var target=AccessTools.Method(type,method);
             if(target==null){Logger.LogWarning(type.Name+"."+method+" is missing. Check game compatibility.");return;}
@@ -109,9 +123,39 @@ namespace AH16N {
             var deck=__0.GetComponent<FlightDeck>();
             if(deck)deck.Connect(__instance);
         }
+        // Shape the local pilot's request once, before the game computes its
+        // raw input vector and applies stability and flight-assist corrections.
+        static void PilotResponse(Aircraft __instance){
+            var a=__instance;
+            if(!IsBird(a)||!a.LocalSim||!Time.inFixedTimeStep||!a.TryGetComponent<FlightDeck>(out var deck))return;
+            if(a.disabled||a.Player==null||!GameManager.IsLocalAircraft(a)||!a.TryGetPilotPlayerState(out _)||a.HasEjected()){
+                deck.inAutoHover=false;
+                deck.CancelDeparture();
+                deck.response=default;
+                return;
+            }
+            if(a.IsAutoHoverEnabled()){
+                if(!deck.inAutoHover)RotorInflow.EnterHover(a);
+                deck.inAutoHover=true;
+                deck.CancelDeparture();
+                deck.response=default;
+                return;
+            }
+            deck.inAutoHover=false;
+            var c=a.GetInputs();
+            if(c==null){deck.response=default;return;}
+            deck.DepartureTrim(c);
+            ControlResponse.Cyclic(ref c.pitch,ref c.roll,cyclicSoftening.Value);
+            c.yaw=ControlResponse.Pedals(c.yaw,pedalSoftening.Value);
+            deck.response.Shape(ref c.pitch,ref c.roll,ref c.yaw,Time.fixedDeltaTime);
+            c.throttle=deck.response.Lever(c.throttle,Time.fixedDeltaTime,leverSmoothing.Value);
+        }
         static void OnAirframe(Aircraft __instance){
-            if(IsBird(__instance)&&!__instance.GetComponent<FlightDeck>())
+            if(!IsBird(__instance))return;
+            if(!__instance.GetComponent<FlightDeck>())
                 __instance.gameObject.AddComponent<FlightDeck>().Attach(__instance);
+            if(!__instance.GetComponent<GroundRecovery>())
+                __instance.gameObject.AddComponent<GroundRecovery>();
         }
         // The stock gear selector still controls the landing camera, HUD and weapon safety.
         // Only replace the event copy received by one of the four fixed shock struts.

@@ -1,0 +1,355 @@
+using UnityEngine;
+using HarmonyLib;
+using static UnityEngine.Mathf;
+using Q=UnityEngine.Quaternion;
+using V=UnityEngine.Vector3;
+using U=UnityEngine.Object;
+namespace AH16N {
+    // Animate the pilot who is actually down. No duplicate unit or copied mesh.
+    internal sealed partial class RescuePilot {
+        internal const float SeatTime=2.74f,MoveTime=3.45f;
+        static readonly System.Reflection.FieldInfo waterFlag=AccessTools.Field(typeof(PilotDismounted),"inWater"),
+            previousVelocity=AccessTools.Field(typeof(PilotDismounted),"velocityPrev"),
+            caught=AccessTools.Field(typeof(PilotDismounted),"captured"),landed=AccessTools.Field(typeof(PilotDismounted),"landedTime");
+        readonly Aircraft owner;
+        internal readonly PilotDismounted p;
+        internal readonly bool Water;
+        internal readonly float Mass;
+        internal bool AtSide {get;private set;}
+        readonly float side;
+        readonly PilotDismounted.PilotState oldPose;
+        readonly Transform hip,chest,neck;
+        readonly Transform[] bones;
+        readonly Q[] original;
+        readonly V hipHome;
+        readonly Armature[] legs=new Armature[2],arms=new Armature[2];
+        readonly bool wasKinematic;
+        readonly Animator anim;
+        readonly V fromHip;
+        readonly Q fromRotation;
+        struct Walk {
+            internal GlobalPosition floor;
+            internal V up;
+            internal Q face;
+            internal float time,phase,gait;
+        }
+        Walk last,walk;
+        V walkingVelocity;
+        float step,lastTick,aboard;
+        bool owned;
+        bool Captured=>caught?.GetValue(p) is bool b&&b;
+        internal bool Valid=>owned&&p&&p.rb&&!p.disabled&&p.IsServer&&p.animationState!=PilotDismounted.PilotState.dead&&
+            owner&&owner.NetworkHQ==p.NetworkHQ&&p.IsSlung()&&!Captured;
+        static float Ease(float x,float a,float b)=>SmoothStep(0,1,InverseLerp(a,b,x));
+        static V Flat(V v)=>new V(v.x,0,v.z);
+        static V Edge(V origin,Q q,float dir)=>origin+Flat(q*new V(dir*.681f,0,-.131f));
+        static bool Stand(V near,bool water,out V foot,out V normal){
+            return RescueCable.Surface(near+V.up*1.8f,3.75f,out foot,out normal,out bool wet)&&wet==water&&normal.y>.74f;
+        }
+        // Only claim a short, traversable path. No walking through a wall or
+        // climbing a quay from the sea. Recheck each step if the basket drifts.
+        static bool Clear(V pos,V dest,bool water, out V start){
+            if(!Stand(pos,water,out start,out _))return false;
+            V last=start;
+            V line=Flat(dest-pos);
+            int count=Max(1,CeilToInt(line.magnitude/.46f));
+            for(int i=1;i<=count;i++){
+                V next=start+line*(i/(float)count);next.y=last.y;
+                if(!Stand(next,water,out V hit,out _)||Abs(hit.y-last.y)>.37f)return false;
+                V offset=V.up*(water?.15f:.52f);
+                if(Physics.Linecast(last+offset,hit+offset,PhysicsLayers.StaticsMask|PhysicsLayers.ShipsMask,QueryTriggerInteraction.Ignore))return false;
+                last=hit;
+            }
+            return Abs(last.y-dest.y)<.51f;
+        }
+        internal static RescuePilot Find(Aircraft a,V bottom,bool water,Q orientation){
+            if(!a.NetworkHQ||!a.IsServer)return null;
+            float best=water?10:13;PilotDismounted chosen=null;
+            V aim=default;float dir=1;
+            foreach(var pilot in U.FindObjectsByType<PilotDismounted>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
+                if(!pilot||!pilot.rb||pilot.disabled||!pilot.IsServer||pilot.NetworkHQ!=a.NetworkHQ||
+                   pilot.IsSlung()||pilot.animationState==PilotDismounted.PilotState.dead||
+                   (caught?.GetValue(pilot) is bool c&&c))continue;
+                V pos=pilot.rb.position,delta=pos-bottom;
+                float d=Flat(delta).magnitude;
+                if(d>best||Abs(delta.y)>1.8f)continue;
+                bool afloat=waterFlag?.GetValue(pilot) is bool b&&b;
+                bool down=landed?.GetValue(pilot) is float t&&t>0;
+                if(!down&&!afloat&&pilot.animationState!=PilotDismounted.PilotState.landing)continue;
+                if(Abs(pilot.rb.linearVelocity.y)>2.75f&&!afloat)continue;
+                float s=V.Dot(delta,orientation*V.right)>=0?1:-1;
+                if(!Clear(pos,Edge(bottom,orientation,s),water,out V start))continue;
+                chosen=pilot;dir=s;best=d;aim=start;
+            }
+            if(!chosen)return null;
+            var r=new RescuePilot(a,chosen,water,dir,aim);
+            return r.Claim()?r:null;
+        }
+        RescuePilot(Aircraft a,PilotDismounted pilot,bool water,float dir,V start){
+            owner=a;p=pilot;Water=water;side=dir;
+            Mass=Clamp(p.GetMass(),55,145);oldPose=p.animationState;
+            wasKinematic=p.NetworkisKinematic;
+            anim=p.GetComponentInChildren<Animator>(true);
+            var nodes=p.GetComponentsInChildren<Transform>(true);
+            Transform Joint(string name)=>System.Array.Find(nodes,t=>t.name==name);
+            hip=Joint("pelvis");chest=Joint("chest");neck=Joint("neck");
+            if(!hip||!chest||!neck)return;
+            hipHome=hip.localPosition;
+            bones=hip.GetComponentsInChildren<Transform>(true);
+            original=System.Array.ConvertAll(bones,x=>x.localRotation);
+            fromHip=hip.position-start;fromRotation=hip.rotation;
+            last=walk=new Walk{floor=start.ToGlobalPosition(),up=V.up,face=Q.Euler(0,p.transform.eulerAngles.y,0)};
+            lastTick=Time.fixedTime;
+            for(int i=0;i<2;i++){
+                string s=i==0?"_L":"_R";
+                arms[i]=new Armature(Joint("upperarm"+s),Joint("forearm"+s),Joint("hand"+s),Joint("hand"+s+"_end"));
+                legs[i]=new Armature(Joint("thigh"+s),Joint("shin"+s),Joint("foot"+s),Joint("foot"+s+"_end"));
+            }
+        }
+        bool Claim(){
+            if(!hip||!chest||!neck||!arms[0].Works||!arms[1].Works||!legs[0].Works||!legs[1].Works){
+                LittleOwl.Log.LogWarning("Rescue pilot skeleton not recognized. Leaving the pilot at the surface.");return false;
+            }
+            p.AttachOrDetachSlingHook(owner,true);
+            p.NetworkisKinematic=true;
+            p.SetCollidable(false);
+            if(anim)anim.enabled=false;
+            owned=true;
+            return true;
+        }
+        internal bool Advance(V bottom,Q rot,float dt){
+            V here=walk.floor.ToLocalPosition(),goal=Edge(bottom,rot,side);
+            V diff=Flat(goal-here);float gap=diff.magnitude;
+            if(gap>15||Abs(here.y-bottom.y)>1.18f)return false;
+            last=walk;lastTick=Time.fixedTime;
+            walk.time+=dt;
+            V line=diff.normalized;
+            // Keep yaw planar even when the two headings are exactly opposed.
+            // Inside a short stride a moving basket may require backing up.
+            V inward=Flat(rot*V.right)*-side;
+            float heading=LerpAngle(Atan2(inward.x,inward.z)*Rad2Deg,Atan2(line.x,line.z)*Rad2Deg,Ease(gap,.17f,.67f));
+            walk.face=Q.RotateTowards(walk.face,Q.Euler(0,heading,0),dt*(Water?125:214));
+            float alignment=V.Dot(walk.face*V.forward,line);
+            float kick=1+.176f*Cos(walk.phase-4.81f)+.078f*Cos(2*walk.phase-3.14f);
+            float target=(Water?.8f*kick:1.56f)*Ease(gap,-.04f,.64f);
+            target*=Lerp(Lerp(.56f,1,Clamp01(alignment)),InverseLerp(-.14f,.82f,alignment),Ease(gap,.49f,.76f));
+            step=MoveTowards(step,target,dt*(Water?1.23f:3.5f));
+            float dist=Min(step*dt,gap);
+            if(!Stand(here+line*dist,Water,out V newpos,out V n)||Abs(newpos.y-here.y)>.27f)return false;
+            V off=V.up*(Water?.16f:.43f);
+            if(Physics.Linecast(here+off,newpos+off,PhysicsLayers.StaticsMask|PhysicsLayers.ShipsMask,QueryTriggerInteraction.Ignore))return false;
+            walk.up=V.Slerp(walk.up,n,dt*9);
+            walk.floor=newpos.ToGlobalPosition();
+            walkingVelocity=line*(dist/Max(dt,.0001f));
+            walk.phase+=Water?dt*3.75f:dist*(2*PI/1.28f)*(alignment<-.1f?-1:1);
+            walk.gait=MoveTowards(walk.gait,Clamp01(step/(Water?.85f:1.3f)),dt*3.5f);
+            AtSide=Flat(goal-newpos).sqrMagnitude<.085f*.085f&&step<.23f&&
+                V.Dot(walk.face*V.forward,inward.normalized)>.92f&&walk.time>.42f;
+            return true;
+        }
+        void RestoreBones(){
+            for(int i=0;i<bones.Length;i++)if(bones[i])bones[i].localRotation=original[i];
+            hip.localPosition=hipHome;
+        }
+        // Each walk cycle has a stance arc and a separate return arc. The
+        // return heel rises first. On water, switch to a head-up breaststroke.
+        internal void Animate(Aircraft aircraft,Transform box,float u,float exit){
+            // Lerp only the most recent simulation step. This saturates while
+            // waiting at the rail and survives an origin shift between ticks.
+            float f=Clamp01((Time.time-lastTick)/Max(.0001f,Time.fixedDeltaTime));
+            V here=V.Lerp(last.floor.ToLocalPosition(),walk.floor.ToLocalPosition(),f);
+            V up=V.Slerp(last.up,walk.up,f);
+            Q face=Q.Slerp(last.face,walk.face,f);
+            float phase=Lerp(last.phase,walk.phase,f);
+            float gait=Lerp(last.gait,walk.gait,f)*(1-Ease(u,0,.19f));
+            float blend=Ease(Lerp(last.time,walk.time,f),0,.51f);
+            float distance=Flat(Edge(box.position,box.rotation,side)-here).magnitude;
+            float cycle=Repeat(phase/(2*PI),1);
+            float stroke=Water?Ease(distance,.13f,.94f)*Ease(Lerp(last.time,walk.time,f),0,.61f)*(1-Ease(u,0,.08f)):0;
+            float catchRail=Water?Max(1-Ease(distance,.075f,.475f),Ease(u,0,.13f)):Ease(u,.015f,.235f);
+            float pull=Ease(cycle,.16f,.42f)*(1-Ease(cycle,.44f,.74f));
+            float stand=Ease(u,.082f,.36f),enter=Ease(u,.284f,.83f),seated=Ease(u,.343f,.591f);
+            float lean=Ease(u,.018f,.19f)*(1-Ease(u,.198f,.368f));
+            float turn=Ease(exit,.025f,.284f),stepIn=Ease(exit,0,.064f);
+            float brace=Ease(exit,.077f,.33f)*(1-Ease(exit,.765f,1));
+            float crouch=Ease(exit,.316f,.546f)*(1-Ease(exit,.835f,1));
+            float climb=Sin(PI*Ease(u,.095f,.78f));
+            Swimming=Water?Max(stroke,.5f*(1-Ease(u,.015f,.39f))):0;
+            aboard=Ease(u,.21f,.69f);
+            // The torso remains in the water while treading. Reach the rail
+            // before pulling up, without straightening through the float.
+            float rise=Water?-.283f+(.12f+.054f*pull)*stroke+.022f*Cos(phase):.865f+.036f*gait*Cos(phase*2);
+            V approach=here+V.up*rise;
+            V seat=box.TransformPoint(new V(0,.184f,-.205f));
+            V railSide=box.TransformPoint(new V(.446f*side,.434f,-.058f));
+            V hips=V.Lerp(V.Lerp(approach,railSide,stand),seat,enter);
+            hips.y=Lerp(Lerp(approach.y,railSide.y,stand),seat.y,seated)+.017f*climb;
+            var craft=aircraft.transform;
+            V pos=V.Lerp(hips,craft.TransformPoint(Path(weightShift,exit)),stepIn);
+            pos=V.Lerp(here+fromHip,pos,blend);
+            Q home=Q.Slerp(face,box.rotation,Ease(u,.352f,.79f));
+            home=Q.Slerp(home,craft.rotation*Q.Euler(0,-90,0),turn);
+            // Send the legs through the low side first. Lean away from the
+            // fixed spreader until the helmet is beneath the crossbar.
+            float tuck=Ease(u,.18f,.35f)*(1-Ease(u,.46f,.604f));
+            float pitch=Lerp(Water?16+stroke*(52-11*pull):7,6,seated)+lean*12-tuck*(Water?20:11)+brace*23+crouch*6;
+            float breathing=.95f*Sin(Time.time*2.78f)*seated;
+            Q hipQ=home*Q.Euler(pitch,(1-stand)*gait*Sin(phase)*(Water?1.5f:4),3*Sin(phase)*gait*(1-seated)+brace*4*Sin(PI*4*exit));
+            p.transform.SetPositionAndRotation(pos,home);
+            RestoreBones();
+            hip.SetPositionAndRotation(pos,Q.Slerp(fromRotation,hipQ,blend));
+            chest.localRotation=Q.Slerp(chest.localRotation,Q.Euler(5+lean*8+brace*11+crouch*7-14*stroke+breathing,
+                Sin(phase)*gait*(Water?2:6)*(1-stand)-12*Sin(turn*PI),-stroke*2*Cos(phase)),blend);
+            neck.localRotation=Q.Slerp(neck.localRotation,Q.Euler(-7-34*stroke-lean*3-brace*15+4*pull*stroke,-19*Sin(PI*turn)+brace*6,0),blend);
+            for(int i=0;i<2;i++){
+                float k=i==0?-1:1;
+                float theta=phase+i*PI,t=Repeat(theta/(2*PI),1);
+                float stepUp=Sin(PI*Clamp01((t-.5f)*2));
+                float z=t<.5f?.31f-1.24f*t:Lerp(-.31f,.31f,Ease(t,.5f,1));
+                V stride=face*new V(k*.104f,0,z*gait+.01f);
+                V foot=here+stride+V.up*(.115f+.155f*stepUp*gait-V.Dot(stride,up)/Max(.6f,up.y));
+                V hand=approach+face*new V(.238f*k,.024f+.075f*Abs(Cos(theta))*gait,.12f-z*.89f*gait);
+                V elbow=new V(k*.67f,-.46f,-.615f),knee=new V(k*.22f,.78f,1);
+                V fingers=new V(-k*.38f,-.73f,.48f).normalized;
+                V boot=new V(0,-.16f,1);
+                if(Water){
+                    // The shoulder follows the breathing lift, wrists stay in
+                    // front of the chest, with the elbows pointing outwards.
+                    V tread=new V(k*(.13f+.052f*Cos(phase)),-.226f+.047f*Sin(theta),.238f);
+                    V paddle=V.Lerp(tread,Mirror(Path(scull,cycle),k),stroke);
+                    hand=arms[i].Shoulder+face*paddle;
+                    foot=approach+face*V.Lerp(new V(.163f*k,-.649f+.075f*Cos(theta),-.20f+.116f*Sin(theta)),Mirror(Path(frog,cycle),k),stroke);
+                    float swimming=(1-Ease(u,.014f,.31f));
+                    knee=V.Lerp(knee,V.Lerp(new V(k*.53f,.13f,1),new V(k*.43f,-1,.12f),stroke),swimming);
+                    elbow=V.Lerp(elbow,new V(k,-.33f,-.30f),swimming);
+                    fingers=V.Lerp(fingers,new V(-.17f*k,-.24f-.3f*pull,1),swimming);
+                    boot=V.Lerp(boot,new V(k*.12f,-.86f,-.18f-stroke),swimming);
+                }
+                float delay=k==side?0:.086f;
+                V lip=box.TransformPoint(new V(side*.268f,.378f,k*side*.066f+.114f));
+                V seatedFoot=box.TransformPoint(new V(k*.118f,.171f,.421f));
+                foot=V.Lerp(foot,lip,Ease(u,.097f+delay,.315f+delay));
+                foot=V.Lerp(foot,seatedFoot,Ease(u,.314f+delay,.68f+delay));
+                V rail=box.TransformPoint(new V(side*.321f,.35f,k*side*.231f));
+                V rest=box.TransformPoint(new V(k*.326f,.266f,.045f));
+                float swap=Ease(u,k==side?.418f:.534f,k==side?.764f:.875f);
+                V palm=V.Lerp(rail,rest,swap)+box.up*(.107f*Sin(PI*swap));
+                V palmVector=V.Slerp(fingers,new V(-k*.18f,-.88f,.287f),catchRail);
+                hand=V.Lerp(hand,palm-home*palmVector.normalized*.086f,catchRail);
+                if(exit>.00001f){
+                    // Separate timings for the supporting and advancing limbs.
+                    V step=Path(i==0?stepLeft:stepRight,exit);
+                    V grip=Path(i==0?palmLeft:palmRight,exit);
+                    foot=V.Lerp(foot,craft.TransformPoint(step),stepIn);
+                    float takeDoor=Ease(exit,i==0?.167f:.359f,i==0?.318f:.534f);
+                    palmVector=V.Slerp(palmVector,new V(k*.089f,-.33f,.84f),takeDoor);
+                    hand=V.Lerp(hand,craft.TransformPoint(grip)-home*palmVector.normalized*.088f,stepIn);
+                    elbow=V.Lerp(elbow,new V(k*.865f,-.55f,-.32f),stepIn);
+                    knee=V.Lerp(knee,new V(k*.41f,.42f,1),stepIn);
+                }
+                legs[i].Guide(foot,home*knee,home*boot,blend);
+                arms[i].Reach(hand,home,elbow,home*palmVector,blend,k);
+            }
+            SetCabinFade(Ease(exit,.859f,.993f));
+        }
+        internal bool Complete(Aircraft a){
+            if(!Valid||!a||!a.IsServer||!a.NetworkHQ||p.NetworkHQ!=a.NetworkHQ)return false;
+            p.Capture(a);ClearCabinFade();owned=false;
+            return true;
+        }
+        internal void Release(V inherited){
+            ClearCabinFade();
+            if(!owned||!p||!p.rb)return;
+            owned=false;
+            if(Captured||!p.IsServer)return;
+            RestoreBones();
+            bool dead=p.disabled||p.animationState==PilotDismounted.PilotState.dead;
+            V pos=p.transform.position;
+            bool near=RescueCable.Surface(pos+V.up*.63f,1.23f,out V surface,out _,out bool wet);
+            bool dry=near&&!wet&&pos.y>=surface.y-.08f&&pos.y<=surface.y+.51f;
+            bool afloat=near&&wet&&Abs(pos.y-surface.y)<.39f;
+            // Native detach wakes the pilot, enables interpolation and enters
+            // the parachuting state. Never re-freeze an airborne survivor.
+            p.AttachOrDetachSlingHook(owner,false);
+            if(anim)anim.enabled=true;
+            if(dead)p.SetPilotState(PilotDismounted.PilotState.dead);
+            else{
+                if(dry){
+                    // Native capsule bottom is 0.40 m below the pilot root.
+                    if(pos.y<surface.y+.402f){
+                        pos.y=surface.y+.402f;
+                        p.rb.position=pos;
+                    }
+                    p.SetPilotState(PilotDismounted.PilotState.landing);
+                }else if(afloat){
+                    waterFlag?.SetValue(p,true);
+                    if(Water)p.SetPilotState(oldPose);
+                }
+                p.SetCollidable(true);
+            }
+            V velocity=V.Lerp(walkingVelocity,V.ClampMagnitude(inherited,28),aboard);
+            bool settled=wasKinematic&&!dead&&dry&&aboard<.01f&&velocity.sqrMagnitude<.01f;
+            if(settled)velocity=V.zero;
+            if(!p.rb.isKinematic)p.rb.linearVelocity=velocity;
+            // TooMuchForce compares consecutive dynamic frames. A suspended
+            // pilot has no such history, so seed only the release sample.
+            previousVelocity?.SetValue(p,(V?)velocity);
+            if(settled)p.NetworkisKinematic=true;
+        }
+        sealed class Armature {
+            readonly Transform root,mid,tip,end;
+            internal V Shoulder=>root.position;
+            internal Transform Wrist=>tip;
+            internal bool Works=>root&&mid&&tip&&end;
+            internal Armature(Transform a,Transform b,Transform c,Transform d){root=a;mid=b;tip=c;end=d;}
+            V lastReach;
+            bool reaching;
+            internal void Reach(V point,Q heading,V reference,V fingers,float weight,float side){
+                // A vertical elbow pole becomes singular when the wrist passes
+                // directly below the shoulder. Define the working plane using
+                // the actor's transverse axis and keep the wrist in front.
+                V wrist=Q.Inverse(heading)*(point-root.position);
+                // Guide the hand around the ribs when it comes off the rail.
+                // Use a smooth clearance envelope, avoiding a square-root
+                // cusp and a flipped elbow at the closest point to the chest.
+                wrist.x=side*Clamp(side*wrist.x,-.119f,.294f);
+                float pad=.045f+.194f*Exp(-19f*(wrist.y*wrist.y+wrist.x*wrist.x));
+                float delta=wrist.z-pad;
+                wrist.z=.5f*(wrist.z+pad+Sqrt(delta*delta+.000784f));
+                wrist=V.ClampMagnitude(wrist,.44f);
+                if(reaching){
+                    float dt=Min(.1f,Time.deltaTime);
+                    wrist=V.RotateTowards(lastReach,wrist,dt*5.12f,dt*1.54f);
+                }
+                reaching=true;lastReach=wrist;
+                V plane=V.Cross(V.right,wrist.normalized);
+                float spread=Abs(reference.x);
+                V pole=plane+new V(side*(.27f+spread*.25f),-.33f,-.018f);
+                Guide(root.position+heading*wrist,heading*pole,fingers,weight,false);
+            }
+            internal void Guide(V point,V pole,V direction,float weight,bool leg=true){
+                V aim=point-root.position;
+                if(leg&&aim.sqrMagnitude<.29f*.29f){
+                    // Keep the calf clear of the thigh through the tucked
+                    // step. Blend into the reach limit before full flexion.
+                    float length=aim.magnitude;
+                    float excess=Max(0,length-.219f);
+                    float target=.219f+excess*excess*(.142f-excess)/(.071f*.071f);
+                    if(length<.15f)aim+=V.down*(.078f*(1-Ease(length,.04f,.15f)));
+                    aim=aim.normalized*target;
+                }
+                if(aim.sqrMagnitude<.00001f)return;
+                V dir=aim.normalized;
+                float a=V.Distance(root.position,mid.position),b=V.Distance(mid.position,tip.position);
+                float r=Clamp(aim.magnitude,Abs(a-b)+.004f,a+b-.006f);
+                float first=(a*a-b*b+r*r)/(2*r);
+                V bend=V.ProjectOnPlane(pole,dir).normalized;
+                if(bend.sqrMagnitude<.01f)bend=V.Cross(dir,V.right).normalized;
+                V elbow=dir*first+bend*Sqrt(Max(0,a*a-first*first));
+                root.rotation=Q.Slerp(root.rotation,Q.FromToRotation(mid.position-root.position,elbow)*root.rotation,weight);
+                mid.rotation=Q.Slerp(mid.rotation,Q.FromToRotation(tip.position-mid.position,root.position+dir*r-mid.position)*mid.rotation,weight);
+                tip.rotation=Q.Slerp(tip.rotation,Q.FromToRotation(end.position-tip.position,direction)*tip.rotation,weight);
+            }
+        }
+    }
+}

@@ -47,8 +47,19 @@ Use a dedicated [Blueprinter Editor](https://github.com/nikkorap/NOBlueprinter-E
 .\Build-Blueprint.ps1 -ProjectPath 'D:\Owl\Editor' -EditorPath 'D:\Unity\6000.3.28f1\Editor\Unity.exe'
 ```
 
-The builder installs its editor scripts under `Assets\Editor\LittleOwl`, writes the mod under `Assets\Blueprinter\Mods\KestrelLittleOwl` and produces `Mods\AH-16N Little Owl_1.0.5.nobp`. Use a separate project for each mod and version. For diagnostics see `Blueprint.log`.
+The builder installs its editor scripts under `Assets\Editor\LittleOwl`, writes the mod under `Assets\Blueprinter\Mods\KestrelLittleOwl` and produces `Mods\AH-16N Little Owl_1.0.6.nobp`. Use a separate project for each mod and version. For diagnostics see `Blueprint.log`.
 
 ### 4. Local install
 
 Place the two output files side by side in `BepInEx\plugins\Little Owl` as described in the [installation guide](README.md#install). Leave Unity project files, local game data, the editor cache and all dependency bundles out of any player package.
+
+### Rescue model
+
+The flight-deck plugin embeds the checked-in basket model from
+Baked/Rescue/OwlRescue.bytes. To regenerate it after editing the
+hoist, run this from the checkout before building the plugin.
+
+    blender --background --factory-startup --python Model/rescue_art.py
+
+Keep the new Cabin definitions and the matching plugin together.
+The installed game provides downed pilots and infantry at runtime.

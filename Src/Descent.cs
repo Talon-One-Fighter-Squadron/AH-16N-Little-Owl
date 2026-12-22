@@ -54,6 +54,7 @@ namespace AH16N {
         static readonly MethodInfo notify=AccessTools.Method(typeof(WeaponStation),"Updated");
         class Trip {
             internal int index,line;
+            internal Passenger passenger;
             internal float start,step,span,drop;
             internal float clock,airborneAt;
             internal GlobalPosition foot,departure;
@@ -150,10 +151,10 @@ namespace AH16N {
                     float angle=(line==0?1:-1)*arcs[sectors[index]];
                     var look=heading*Q.Euler(0,angle,0);
                     if(!FindPost(index,origin,from,look,out var point))return false;
-                    float step=index>=6?1.87f:wave==0?.91f:1.22f;
+                    float step=index>=6?2.52f:index%3==1?1.02f:1.42f;
                     float depth=lines[line].position.y-from.y;
                     float span=Max(.27f,(depth-1.76f)/5.27f+.328f);
-                    float gap=Max(1.54f,span*.5f+.46f);
+                    float gap=Max(1.75f,span*.5f+.46f);
                     float begin=deploy-.42f+(line==1?.236f:0)+wave*gap;
                     trips[index]=new Trip{index=index,line=line,start=begin,step=step,span=span,
                         destination=point.ToGlobalPosition(),facing=look};
@@ -163,7 +164,7 @@ namespace AH16N {
             return true;
         }
         internal void Request(){
-            if(active||!Active||air.disabled||Time.time<lockout||team.ammo<=0)return;
+            if(active||PickingUp||!Active||air.disabled||Time.time<lockout||team.ammo<=0)return;
             PilotRequest();
             var reason=Condition();
             bool parked=reason=="ON FOOT";
@@ -188,6 +189,8 @@ namespace AH16N {
             if((bool)passive.GetValue(team)){
                 air.ModifyCaptureStrength(-Convert.ToSingle(strength.GetValue(team)));passive.SetValue(team,false);
             }
+            foreach(var trip in trips)if(trip!=null)trip.passenger=roster[trip.index];
+            ArmAfterDeparture();
             group=new Perimeter();active=true;hauling=cut=landedDuringDrop=false;
             delivered=engaged=0;elapsed=stopAt=excess=0;
             walking=parked;
@@ -209,10 +212,7 @@ namespace AH16N {
             hp.ModifyMass(-mass);
             load.SetValue(team,Max(0,Convert.ToSingle(load.GetValue(team))-mass));
             team.ammo=Max(0,team.ammo-1);strength.SetValue(team,(float)team.ammo);
-            if(air.weaponManager&&air.weaponManager.currentWeaponStation!=null){
-                var st=air.weaponManager.currentWeaponStation;
-                if(st.Weapons.Contains(team)){refresh?.Invoke(st,null);notify?.Invoke(st,null);}
-            }
+            RefreshPassengers();
             if(!keep&&riders[seat].Root){
                 riders[seat].Root.gameObject.SetActive(false);
                 Destroy(riders[seat].Root.gameObject);
@@ -240,6 +240,7 @@ namespace AH16N {
                 V nearby=ground+t.facing*V.forward*2.8f;
                 if(!FreeLanding(ground,nearby,out post))post=ground;
             }
+            s.RestorePassenger(t.passenger);
             s.Begin(t.index,ground,post,turn,t.facing,person.lastPose,recovering?person:null);
             detail.Register(t.index,s);
             return true;
@@ -304,19 +305,11 @@ namespace AH16N {
             Q side=Q.LookRotation(outboard,V.up);
             float scale=Rider.Size(i);
             float u=Clamp01(tick/t.step);
-            float shuffle=B(u/(i>=6?.63f:.54f)),shift=B((u-(i>=6?.48f:.19f))/(i>=6?.52f:.81f));
-            float reach=B((u-.12f)/.673f);
-            V local=Rider.Seat(i);
-            V at=new V(sign*1.102f,-.188f,-.024f);
-            if(i==6){
-                // Clear the console, turn out through the starboard door and
-                // cross onto the vacated front seat before reaching the line.
-                local=V.Lerp(local,new V(.918f,-.076f,.702f),B(u/.44f));
-                local=V.Lerp(local,at,B((u-.34f)/.375f));
-            }else if(i==7)local=V.Lerp(local,at,shuffle);
-            else local=V.Lerp(local,at,shuffle);
-            local.y+=(i>=6?.126f:.071f)*Sin(PI*shuffle)+.091f*Sin(PI*shift);
-            Q turn=Q.Slerp(transform.rotation*Rider.Facing(i),side,B(u/.84f));
+            // Resolve the cabin crossing separately. Hands cannot start to
+            // reach the rope until the passenger has cleared the doorway.
+            float travel=i>=6?Clamp01((u-.442f)/.558f):u;
+            if(i>=6&&travel<=0){Cabin(r,i,u/.442f);phase[i]=1;return;}
+            Bench(i,travel,side,out V local,out Q turn,out float shift,out var move);
             float f=Clamp01((tick-t.step)/Max(.01f,t.span));
             float slide=f<.19f?f*f/.38f:f>.74f?.775f-(1-f)*(1-f)/.52f:f-.095f;
             slide=Clamp01(slide/.775f);
@@ -353,8 +346,10 @@ namespace AH16N {
             bootLocal.y=-ahead;
             bootLocal.z=Clamp(bootLocal.z,.13f,.352f-.135f*brake);
             // Open the feet as the boots clear the rope and prepare to land.
-            r.Pose(new Rider.Move{idx=i,now=Time.time,reach=reach,hang=B((u-.35f)/.65f),brake=brake,
-                hi=r.Root.InverseTransformPoint(hi),lo=r.Root.InverseTransformPoint(lo),boots=bootLocal});
+            move.brake=brake;move.boots=bootLocal;
+            move.hi=r.Root.InverseTransformPoint(hi);move.lo=r.Root.InverseTransformPoint(lo);
+            if(travel<1)BraceBench(r,travel,ref move);
+            r.Pose(move);
             r.Render();
             phase[i]=u<1?1:f<.8f?2:3;
             if(f<1||down<end-.012f)return;
@@ -426,6 +421,6 @@ namespace AH16N {
             Status=team&&team.ammo>0?"BOARD":"CLEAR";
             for(int i=0;i<8;i++)phase[i]=0;
         }
-        void OnDestroy(){Finish();RemoveCue();}
+        void OnDestroy(){Finish();EndRoster();RemoveCue();}
     }
 }

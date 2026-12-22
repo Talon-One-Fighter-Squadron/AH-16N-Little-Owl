@@ -1,8 +1,23 @@
 # AH-16N Little Owl
 
-A $15 million scout and transport helicopter for **Nuclear Option**. Choose 7.62 mm or GAU-19 rotary guns alongside four store stations, carry two supply pods, or deploy an eight-person squad on foot or by fast rope.
+A $15 million scout, transport and rescue helicopter for **Nuclear Option**. Choose 7.62 mm or GAU-19 rotary guns alongside four store stations, carry two supply pods, or deploy an eight-person squad on foot or by fast rope.
 
-[**Download v1.0.5 for Windows**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.5/AH-16N-Little-Owl-v1.0.5.zip) · [Releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
+[Public releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
+
+## New in v1.0.6 · Rescue and squad extraction
+
+The Little Owl can now bring pilots and surviving squad members home.
+
+- **Rescue hoist** — Choose **Rescue** or **Cabin → Rescue basket**. Select **HOIST** and tap **Fire** to lower the basket. Hold a steady hover within the 24 m cable limit. A nearby friendly pilot walks or swims over and climbs in. The winch lifts automatically. Tap **Fire** again before boarding to recall an empty basket.
+- **Landed rescue** — Set down within 15 m on dry ground with a clear cabin. A pilot boards from the nearest accessible side. With the basket stowed on the right, leave the nose and left door clear.
+- **Squad extraction** — Return in the same Transport helicopter and land within 24 m of the survivors. Hold still until **ABOARD** appears. Wounds and remaining missiles carry over to the next deployment.
+
+### Flight and animation changes
+
+- Revised ground effect and low-speed lift through the transition to forward flight.
+- Smoother small stick and pedal inputs, less yaw when changing collective, and less drift as the skids lift.
+- Main and tail rotor visuals follow RPM. Troops step over the bench during boarding and dismounts.
+- Fixed the metallic skid scrape continuing after takeoff.
 
 ## What's new in v1.0.5
 
@@ -40,7 +55,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract **AH-16N-Little-Owl-v1.0.5.zip** into the game folder and merge the `BepInEx` folders. On the Releases page, choose the named aircraft ZIP. GitHub’s *Source code* downloads are for developers.
+4. With the game closed, extract [**AH-16N-Little-Owl-v1.0.6.zip**](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.6/AH-16N-Little-Owl-v1.0.6.zip) into the game folder and merge the `BepInEx` folders.
 
 Keep the two aircraft files together.
 
@@ -50,7 +65,7 @@ BepInEx/
   plugins/
     Blueprinter_2.2.1.dll
     Little Owl/
-      AH-16N Little Owl_1.0.5.nobp
+      AH-16N Little Owl_1.0.6.nobp
       LittleOwl.dll
 ```
 
@@ -62,7 +77,7 @@ In **Free Flight**, pick a helicopter pad, select **AH-16N Little Owl** and choo
 - **Landing camera** — use the gear control to switch between **FLIGHT** and **LAND**. The skids are fixed.
 - **Transport** — select **Infantry Squad** and press **Fire** when the display reads **ON FOOT** on the ground or **READY** in a hover. Keep steady until the team is clear.
 
-[Read the pilot notes](Guides/Pilot%20notes.txt) for cargo, targeting and rope limits. To update or uninstall, close the game and move the previous `Little Owl` folder out of `BepInEx\plugins`.
+[Read the pilot notes](Guides/Pilot%20notes.txt) for rescue, transport, handling settings and rope limits. To update or uninstall, close the game and move the previous `Little Owl` folder out of `BepInEx\plugins`.
 
 ## Source and assets
 

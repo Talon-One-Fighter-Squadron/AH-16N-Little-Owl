@@ -27,6 +27,8 @@ foreach($file in 'Core.Runtime','Universal.Runtime','Core.Runtime.Shared'){$opti
 foreach($file in (Get-ChildItem -LiteralPath "$PSScriptRoot\Src" -Filter '*.cs' -File|Where-Object { !$_.Name.StartsWith('LB') }|Sort-Object Name)){
     $options+=$file.FullName
 }
+$basket=Join-Path $PSScriptRoot 'Baked\Rescue\OwlRescue.bytes'
+if(Test-Path -LiteralPath $basket -PathType Leaf){$options+="-resource:$basket,OwlRescue.bytes"}
 & $dotnet $compiler.FullName @options
 if($LASTEXITCODE){throw 'The flight-deck build failed.'}
 Get-FileHash -LiteralPath $dll -Algorithm SHA256

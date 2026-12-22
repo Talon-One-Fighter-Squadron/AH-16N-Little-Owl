@@ -52,6 +52,11 @@ namespace AH16N {
         DuctedFan fan;
         Transform disk;
         Mesh intact,blurred,damaged,blur;
+        // Visuals read the same cut lengths and damaged geometry as the drive.
+        internal TailVane[] Vanes=>leaves;
+        internal Mesh VaneShape=>damaged?damaged:intact;
+        internal Mesh VaneSweep=>blur?blur:blurred;
+        internal Transform FanDisk=>disk;
         V previous;
         bool tracking,disabled;
         float lastHealth=100f;
@@ -264,7 +269,10 @@ namespace AH16N {
             blades=a.GetComponentsInChildren<SwashRotor>(true);
             bladeBoxes=Array.ConvertAll(blades,b=>b.GetComponent<BoxCollider>());
             var fan=a.GetComponentInChildren<DuctedFan>(true);
-            if(fan&&blades.Length==6)tailDisc=new TailAssembly(a,fan,blades[0].gameObject.layer);
+            if(fan&&blades.Length==6){
+                tailDisc=new TailAssembly(a,fan,blades[0].gameObject.layer);
+                RotorVisual.Attach(a,shaft,blades,fan,tailDisc);
+            }
         }
         // A frame-end radial line can step across a pole between physics ticks.
         // Fill those gaps using each blade's measured pitch, flapping and chord.

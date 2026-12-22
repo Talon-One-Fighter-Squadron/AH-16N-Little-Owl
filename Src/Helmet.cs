@@ -192,7 +192,6 @@ namespace AH16N {
             foreach(var l in lenses)if(l!=null&&l.camera)l.camera.enabled=false;
             eye=null;
         }
-        void OnDisable(){if(hooked||visorLive)StopHelmet();}
         void ReleaseHelmet(){
             StopHelmet();
             foreach(var l in lenses)if(l!=null){

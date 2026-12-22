@@ -30,6 +30,7 @@ namespace AH16N {
                 case "LB_Rotary_L":case "LB_Rotary_R":case "LB_RotaryInfo":return "7.62";
                 case "LB_GAU19_L":case "LB_GAU19_R":case "LB_GAU19Info":return "GAU-19";
                 case "UnitCargo":return "CARGO";
+                case "AH16N_Rescue":case "AH16N_HoistInfo":return "HOIST";
                 case "AH16N_Squad":case "AH16N_TeamInfo":return "SQUAD";
                 default:return "STORES";
             }
@@ -60,10 +61,11 @@ namespace AH16N {
                 }else if(station!=null&&station.WeaponInfo){
                     bool safe=station.SafetyIsOn(a);
                     string name=station.Cargo?"CARGO":WeaponCode(station.WeaponInfo.name);
-                    pfd.Text(9,367,name+"  "+station.GetAmmoTotal(),white,22);
+                    var winch=name=="HOIST"?a.GetComponent<RescueWinch>():null;
+                    pfd.Text(9,367,winch?"HOIST":name+"  "+station.GetAmmoTotal(),white,22);
                     bool dry=station.GetAmmoTotal()<1;
                     var section=name=="SQUAD"?a.GetComponent<Transport>():null;
-                    pfd.Right(471,367,section&&section.Active?section.Status:dry?"EMPTY":safe?"SAFE":station.Cargo?"LOAD":"ARMED",safe||dry?amber:green,22);
+                    pfd.Right(471,367,winch&&winch.Equipped?winch.Status:section&&section.Active?section.Status:dry?"EMPTY":safe?"SAFE":station.Cargo?"LOAD":"ARMED",safe||dry?amber:green,22);
                 }
                 Flight(aux);
             }else{
@@ -106,6 +108,22 @@ namespace AH16N {
         void DrawStores(){
             var wm=a.weaponManager;if(!wm||wm.hardpointSets==null||wm.hardpointSets.Length<4)return;
             aux.Rect(0,298,480,2,dim);
+            var lift=a.GetComponent<RescueWinch>();
+            if(lift&&lift.Equipped){
+                var c=lift.cable;
+                bool feet=PlayerSettings.unitSystem==PlayerSettings.UnitSystem.Imperial;
+                string mode=lift.Status;
+                Color col=mode=="TOO HIGH"||mode=="HOLD HOVER"?amber:mode=="RESCUED"||mode=="AFLOAT"||mode=="ON GROUND"?green:ice;
+                aux.Mid(66,310,"CABLE",ice,17);
+                aux.Mid(66,345,(c.Paid*(feet?3.28084f:1f)).ToString("0.0")+(feet?" FT":" M"),white,20);
+                aux.Mid(414,310,"SAVED",ice,17);
+                aux.Mid(414,345,lift.Saved.ToString(),white,22);
+                aux.Mid(240,307,mode,col,22);
+                aux.Mid(240,343,lift.ActionText,white,16);
+                aux.Rect(139,377,202,3,dim);
+                aux.Rect(139,377,Mathf.Max(1,Mathf.RoundToInt(c.Paid*202f/RescueCable.Limit)),3,col);
+                return;
+            }
             var section=a.GetComponent<Transport>();
             if(section&&section.Active){
                 string note=section.Status;

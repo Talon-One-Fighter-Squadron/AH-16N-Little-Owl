@@ -33,7 +33,7 @@ namespace AH16N {
                 int side=i<3||i==7?0:1;
                 Q look=heading*Q.Euler(0,(side==0?1:-1)*arcs[sectors[i]],0);
                 if(!DryStep(i,out var from)||!Stable(from,look)||!FindPost(i,origin,from,look,out var point))return false;
-                trips[i]=new Trip{index=i,line=side,start=leaveAt[i],step=i==7?1.14f:i==6?.98f:0,
+                trips[i]=new Trip{index=i,line=side,start=leaveAt[i],step=i>=6?1.36f:0,
                     span=.79f+.027f*(i%3),foot=from.ToGlobalPosition(),facing=look,destination=point.ToGlobalPosition()};
                 count++;
             }
@@ -78,14 +78,12 @@ namespace AH16N {
             float size=Rider.Size(i);
             float cross=t.step==0?1:Clamp01(t.clock/t.step);
             float u=Clamp01((t.clock-t.step)/t.span);
-            float slide=B(cross);
-            V local=Rider.Seat(i),rim=EdgeSeat(i);
-            if(i==6){
-                // Turn the boots into the door before sliding over the seat pan.
-                local=V.Lerp(local,new V(.657f,-.03f,.689f),B(cross/.62f));
-                local=V.Lerp(local,rim,B((cross-.43f)/.57f));
-            }else if(i==7)local=V.Lerp(local,rim,slide);
-            local.y+=(i>=6?.062f:0)*Sin(PI*slide);
+            if(i>=6&&cross<1){
+                phase[i]=1;
+                Cabin(rider,i,cross);
+                return;
+            }
+            V local=EdgeSeat(i);
             V floor=t.foot.ToLocalPosition();
             V across=V.ProjectOnPlane(transform.right*sign,V.up).normalized;
             Q yaw=Q.LookRotation(across,V.up);
@@ -108,7 +106,8 @@ namespace AH16N {
             }
             phase[i]=t.committed?2:1;
             rider.Place(hip,turn,size);
-            rider.Pose(new Rider.Move{idx=i,now=Time.time,dismount=true,stepOff=u,
+            float clear=i>=6?1-B(u/.64f):0;
+            rider.Pose(new Rider.Move{idx=i,now=Time.time,dismount=true,stepOff=u,stow=clear,leanForward=7*clear,
                 release=B((u-.055f)/.86f),vertical=Q.Inverse(turn)*V.up});
             rider.Render();
             if(u<1)return;

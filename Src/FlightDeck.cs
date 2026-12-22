@@ -9,6 +9,8 @@ namespace AH16N {
     [DefaultExecutionOrder(950)]
     internal sealed partial class FlightDeck:MonoBehaviour {
         Aircraft a;
+        internal ControlResponse response;
+        internal bool inAutoHover;
         RotorShaft shaft;TurbineEngine engine;PowerSupply power;
         UnitPart mastPart,enginePart;
         MeshRenderer pfdFace,systemFace,radioFace;
@@ -82,8 +84,12 @@ namespace AH16N {
             gimbal.localRotation=Quaternion.AngleAxis(az,Vector3.up);
             ball.localRotation=Quaternion.AngleAxis(el,Vector3.right);
         }
+        void OnDisable(){
+            ResetShoes();
+            if(hooked||visorLive)StopHelmet();
+        }
         void LateUpdate(){
-            if(!ready||!a||!a.rb){if(visorLive)StopHelmet();return;}
+            if(!ready||!a||!a.rb){ResetShoes();if(visorLive)StopHelmet();return;}
             ShoeFrame();HandleHelmet();
             float dt=Mathf.Min(.1f,Time.deltaTime);
             ReleaseWreck();

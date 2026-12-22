@@ -69,7 +69,7 @@ namespace AH16N {
         // Retain both independent selectors, including an auxiliary-only load.
         // The transform is also the native weapon's firing and jettison origin.
         static void ShowKit(Hardpoint __instance){
-            if(__instance?.HardpointIndex==6){LoadTeam(__instance);return;}
+            if(__instance?.HardpointIndex==6){CabinKit(__instance);return;}
             if(!Station(__instance))return;
             var p=__instance.part;
             int i=p.name=="PylonL"?0:1;
@@ -120,7 +120,7 @@ namespace AH16N {
             if(hatch)hatch.GetComponent<MeshRenderer>().enabled=body.GetComponent<MeshRenderer>().enabled;
         }
         static void SeatKit(Hardpoint __instance){
-            if(__instance?.HardpointIndex==6){LoadTeam(__instance);return;}
+            if(__instance?.HardpointIndex==6){CabinKit(__instance);return;}
             if(!Station(__instance))return;
             ShowKit(__instance);
             var mount=__instance.mount.WeaponMount;

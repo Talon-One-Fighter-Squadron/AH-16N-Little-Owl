@@ -1,6 +1,63 @@
 AH-16N LITTLE OWL
 Pilot notes for Nuclear Option 0.35
 
+Rescue and transport  /  v1.0.6
+
+HOIST
+Choose Rescue or fit Rescue basket under Cabin. Select HOIST, hover
+over a friendly downed pilot and tap Fire to lower the basket. Stay
+well inside the 24 m cable limit. Let the basket settle on the ground
+or float on the water. Keep it near the pilot and hold the hover.
+TOO HIGH means the basket cannot reach the surface. Lower the aircraft
+until the display reads AFLOAT or ON GROUND.
+
+The pilot walks or swims to the basket. The lift starts automatically
+once the pilot gets in. Allow room for the heavier load to swing.
+Wait for the transfer into the cabin before flying away. To recall an
+empty basket, tap Fire again before the pilot boards. Once stowed,
+tap Fire to lower it for the next pickup.
+
+LANDED PILOT PICKUP
+Set both skids down on level, dry ground within 15 m of the pilot.
+Keep still and leave a clear path. With the basket stowed on the right,
+leave the nose and left door clear. Without it, the pilot uses the
+nearest accessible side. The cabin must be clear of troops. No need
+to fire the hoist. Wait for the rescue confirmation before lifting off.
+
+SQUAD EXTRACTION
+Return in the same Transport aircraft after deploying the team.
+Lift clear of the ground above 1.8 m for at least 0.8 seconds to arm
+pickup. Land within 24 m of the survivors. Keep the helicopter still
+and level and leave space on both sides. Boarding starts automatically.
+Wait for ABOARD and check the head count. The survivors keep their
+remaining health and missiles when deployed again.
+
+Flight controls and skid sound
+
+Replace the two Little Owl files together. This uses the same aircraft
+ID as your existing Owl. Keep just one version in the game folder.
+The metallic scrape fades after the skids leave the surface.
+After startup, BepInEx/LogOutput.log should show these three messages.
+
+  Adaptive cyclic and pedal response enabled.
+  Little Owl low-speed rotor inflow enabled.
+  Little Owl tail torque synchronization enabled.
+
+Let the rotor reach operating speed before lifting off. Raise the
+collective with the stick centered. A brief trim helps counter the
+tail rotor's sideways push. It fades as you leave the pad or move
+the stick. Use the pedals to turn and the cyclic to aim as usual.
+Wind, recoil and damage can still move the nose.
+
+With eight troops in still air at the test airfield, expect roughly 53%
+collective in a low hover and 56% out of ground effect. With the default
+weapons and half fuel, the figures were about 40% and 43%. Learn the
+hover point again before attempting a low departure. Load and altitude
+matter. Pitch forward gradually, then ease back as speed builds. Watch
+vertical speed and adjust collective. A firm push or holding the nose
+down for too long can still produce a sink.
+Auto-hover centres its neutral range for your load when you engage it.
+
 Starting on a helicopter pad
 
 Choose a helicopter pad, pick the Owl and select a preset. Raise the
@@ -13,10 +70,33 @@ Choose LAND for the downward video and skid brackets while airborne.
 The camera closes on contact. Flying low in FLIGHT leaves the
 forward page alone.
 
+Fine control
+
+Ease the stick into small corrections near center. The controls smooth
+short, unintentional movements most at low deflections. A firm bank
+command goes through faster. A held input still reaches full travel.
+The rotor takes a moment to reverse, so start rolling out before
+the nose reaches the new heading.
+
+Small, rapid collective movements are smoothed. A held lever settles
+at the requested position. The top and bottom stops work immediately.
+
+To adjust the response, exit the game after your first flight. Open
+BepInEx\config\local.littleowl.flightdeck.cfg and find [Handling].
+
+  CyclicSofteningPercent = 14     pitch and roll near center
+  PedalSofteningPercent = 12      yaw near center
+  CollectiveSmoothingMs = 25      small lever movements
+
+Lower a number for a more direct response. Setting all three to
+zero disables the center curves and collective smoothing. The short
+cyclic and pedal filter and the aircraft's physical response remain
+active. Only the Owl uses these settings.
+
 Turning and landing
 
 In Free Flight, practise over a clear area before trying a tight pad.
-The heavier rotor carries speed through the first part of the turn.
+The aircraft carries speed through the first part of the turn.
 Bank, bring the nose up and use the pedals to swing the tail around
 as you slow down. Ease the bank as you approach the landing spot.
 Use collective to check the descent and level the skids for contact.

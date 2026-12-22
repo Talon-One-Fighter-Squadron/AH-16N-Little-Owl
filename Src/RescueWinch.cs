@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using V=UnityEngine.Vector3;
+using Q=UnityEngine.Quaternion;
+using static UnityEngine.Mathf;
+
+namespace AH16N {
+    public sealed partial class LittleOwl {
+        static void CabinKit(Hardpoint hp){
+            if(!hp.part||!(hp.part.parentUnit is Aircraft a)||!IsBird(a))return;
+            var go=hp.GetSpawnedPrefab();
+            var mounted=go&&hp.mount.WeaponMount&&hp.mount.WeaponMount.jsonKey==RescueWinch.Key;
+            var lift=a.GetComponent<RescueWinch>();
+            if(!mounted&&lift)lift.Remove();
+            LoadTeam(hp);
+            if(!mounted)return;
+            if(!lift)lift=a.gameObject.AddComponent<RescueWinch>();
+            lift.Fit(a,go);
+        }
+    }
+    // Private single-player station. Pilots remain game-owned, with their
+    // original faction, damage state and mission identity, until Capture.
+    [DefaultExecutionOrder(72)]
+    internal sealed class RescueWinch:MonoBehaviour {
+        internal const string Key="AH16N_Rescue";
+        enum Phase { Docked,Lowering,Ready,Approach,Board,Raise,Transfer,Recall }
+        Phase state;
+        Aircraft air;
+        GameObject mount;
+        WeaponManager manager;
+        internal Transform davit,box;
+        internal RescueCable cable;
+        internal RescuePilot rider;
+        RescueWake wake;
+        readonly List<GameObject> hidden=new List<GameObject>();
+        readonly List<MeshCollider> plates=new List<MeshCollider>();
+        float lastFire=-10,nextSearch,timer,weight,slow,hold;
+        bool active;
+        internal bool Equipped=>active&&air&&mount&&davit&&box;
+        internal int Saved {get;private set;}
+        internal float Load=>weight;
+        internal bool ParkedBasket=>state==Phase.Docked;
+        internal string ActionText=>state==Phase.Docked?"FIRE TO LOWER":
+            state==Phase.Ready||state==Phase.Approach||state==Phase.Lowering?"FIRE TO RECALL":
+            state==Phase.Recall?"EMPTY":state==Phase.Transfer?"TO CABIN":"HOLD HOVER";
+        internal string Status {
+            get{
+                switch(state){
+                    case Phase.Lowering:return cable.Paid>23.96f&&cable.Gap>.18f?"TOO HIGH":"LOWERING";
+                    case Phase.Ready:return slow>.1f?"HOLD HOVER":cable.Wet?"AFLOAT":"ON GROUND";
+                    case Phase.Approach:return rider!=null&&rider.Water?"SWIMMING":"APPROACH";
+                    case Phase.Board:return "BOARDING";
+                    case Phase.Raise:return "LIFTING";
+                    case Phase.Transfer:return "TRANSFER";
+                    case Phase.Recall:return "RECALL";
+                    default:return Time.time<hold?"RESCUED":"STOWED";
+                }
+            }
+        }
+        void Notify(string s){
+            if(air&&GameManager.IsLocalAircraft(air)&&AircraftActionsReport.i)AircraftActionsReport.i.ReportText(s,2.65f);
+        }
+        internal void Fit(Aircraft a,GameObject item){
+            if(Equipped&&mount==item)return;
+            if(active)Remove();
+            if(!BasketArt.Ready())return;
+            air=a;mount=item;active=true;enabled=true;
+            var rack=transform.Find("LB_MissionRack");
+            if(rack&&rack.gameObject.activeSelf){hidden.Add(rack.gameObject);rack.gameObject.SetActive(false);}
+            manager=a.weaponManager?a.weaponManager:a.GetComponentInChildren<WeaponManager>(true);
+            if(manager){
+                manager.OnStationFiring+=Trigger;
+                for(int i=0;i<2;i++){
+                    var part=manager.hardpointSets[i].hardpoints[0].part;
+                    if(!part)continue;
+                    var side=i==0?"L":"R";
+                    foreach(string name in new[]{"LB_Pylon"+side,"LB_Shoe"+side}){
+                        var tr=part.transform.Find(name);
+                        if(tr&&tr.gameObject.activeSelf){hidden.Add(tr.gameObject);tr.gameObject.SetActive(false);}
+                    }
+                    foreach(var plate in part.GetComponents<MeshCollider>()){
+                        if(plate&&plate.sharedMesh&&plate.sharedMesh.name.StartsWith("LB_Hull_Pylon",StringComparison.Ordinal)){
+                            if(plate.enabled)plates.Add(plate);
+                            plate.enabled=false;
+                        }
+                    }
+                }
+            }
+            davit=BasketArt.Hoist(transform);
+            davit.localPosition=new V(1.79f,.765f,.015f);
+            box=BasketArt.Basket(transform);
+            cable=new RescueCable(a,davit,box);
+            state=Phase.Docked;
+            lastFire=-10;hold=0;Saved=0;
+            LittleOwl.Log.LogInfo("Rescue winch fitted to the starboard cabin.");
+        }
+        bool Live=>Equipped&&air.rb&&!air.disabled&&air.IsServer&&air.LocalSim&&!air.simplePhysics&&!air.rb.isKinematic;
+        void Enter(Phase next){state=next;timer=0;if(next==Phase.Docked){wake?.Dispose();wake=null;}}
+        void Trigger(){
+            if(!Live||!manager||!GameManager.IsLocalAircraft(air))return;
+            var station=manager.currentWeaponStation;
+            if(station==null||!station.WeaponInfo||station.WeaponInfo.name!="AH16N_HoistInfo")return;
+            float elapsed=Time.time-lastFire;lastFire=Time.time;
+            if(elapsed<.28f)return;
+            if(state==Phase.Docked){
+                var ground=GetComponent<GroundRecovery>();
+                if(ground&&ground.Busy){Notify("Pilot boarding   /   Hold position");return;}
+                cable.Park();Enter(Phase.Lowering);nextSearch=Time.time;hold=0;
+                Notify("Basket lowering   /   Fire to recall");
+            }else if(state==Phase.Lowering||state==Phase.Ready||state==Phase.Approach){
+                ReleasePilot();Enter(Phase.Recall);Notify("Basket returning");
+            }
+        }
+        void ReleasePilot(){
+            if(rider!=null){rider.Release(cable!=null?cable.Velocity:V.zero);rider=null;}
+            weight=0;
+        }
+        void Cancel(){
+            ReleasePilot();
+            if(davit&&box&&air&&cable!=null)cable.Park();
+            Enter(Phase.Docked);
+        }
+        void FixedUpdate(){
+            if(!active)return;
+            if(!Equipped){Remove();return;}
+            if(!Live){
+                if(state!=Phase.Docked)Cancel();
+                return;
+            }
+            if(state==Phase.Docked)return;
+            float dt=Time.fixedDeltaTime;timer+=dt;
+            if(rider!=null&&!rider.Valid){
+                ReleasePilot();Enter(Phase.Recall);
+            }
+            bool up=state==Phase.Recall||state==Phase.Raise||state==Phase.Transfer;
+            if(rider!=null)weight=rider.Mass*(state==Phase.Board?SmoothStep(0,1,InverseLerp(.26f,1.84f,timer)):state==Phase.Approach?0:1);
+            cable.Step(dt,up,weight);
+            bool quiet=cable.Down&&cable.Velocity.sqrMagnitude<1.45f;
+            slow=quiet?0:slow+dt;
+            switch(state){
+                case Phase.Lowering:
+                    if(cable.Rest>=.18f)Enter(Phase.Ready);
+                    break;
+                case Phase.Ready:
+                    if(!cable.Down){Enter(Phase.Lowering);break;}
+                    if(quiet&&Time.time>=nextSearch){
+                        nextSearch=Time.time+.36f;
+                        rider=RescuePilot.Find(air,cable.Base,cable.Wet,cable.Orientation);
+                        if(rider!=null){Enter(Phase.Approach);Notify(rider.Water?"Pilot swimming to basket":"Pilot moving to basket");}
+                    }
+                    break;
+                case Phase.Approach:
+                    if(slow>.27f||timer>26||rider.Water!=cable.Wet||!rider.Advance(cable.Base,cable.Orientation,dt)){
+                        ReleasePilot();nextSearch=Time.time+1;Enter(Phase.Lowering);break;
+                    }
+                    if(rider.AtSide&&quiet)Enter(Phase.Board);
+                    break;
+                case Phase.Board:
+                    if(slow>.16f&&timer<1.14f){
+                        ReleasePilot();nextSearch=Time.time+1;Enter(Phase.Lowering);break;
+                    }
+                    if(timer>=RescuePilot.SeatTime){Enter(Phase.Raise);Notify("Pilot secured   /   Winching in");}
+                    break;
+                case Phase.Raise:
+                    if(cable.Paid<=RescueCable.Dock+.006f)Enter(Phase.Transfer);
+                    break;
+                case Phase.Transfer:
+                    if(timer>=RescuePilot.MoveTime){
+                        if(rider.Complete(air)){
+                            Saved++;hold=Time.time+3;Notify("Pilot rescued");
+                            LittleOwl.Log.LogInfo("Rescue complete through PilotDismounted.Capture. Aboard "+Saved);
+                        }else ReleasePilot();
+                        rider=null;weight=0;cable.Park();Enter(Phase.Docked);
+                    }
+                    break;
+                case Phase.Recall:
+                    if(cable.Paid<=RescueCable.Dock+.006f){cable.Park();Enter(Phase.Docked);Notify("Basket stowed");}
+                    break;
+            }
+        }
+        void LateUpdate(){
+            if(!Equipped){if(active)Remove();return;}
+            foreach(var plate in plates)if(plate&&plate.enabled)plate.enabled=false;
+            if(state==Phase.Docked)return;
+            cable.Draw();
+            if(rider!=null&&rider.Valid){
+                float renderTime=Max(0,timer-Time.fixedDeltaTime+Clamp(Time.time-Time.fixedTime,0,Time.fixedDeltaTime));
+                float seat=state==Phase.Approach?0:state==Phase.Board?Clamp01(renderTime/RescuePilot.SeatTime):1;
+                rider.Animate(air,box,seat,state==Phase.Transfer?Clamp01(renderTime/RescuePilot.MoveTime):0);
+            }
+            if(wake==null&&cable.Draft>0)wake=new RescueWake();
+            var swimmer=rider!=null&&rider.Water&&rider.Valid?rider:null;
+            wake?.Update(box,cable.Draft,swimmer?.LeftWrist,swimmer?.RightWrist,swimmer?.Pelvis,swimmer?.Swimming??0);
+        }
+        void OnDisable(){if(active)Cancel();}
+        void OnDestroy(){Remove();}
+        internal void Remove(){
+            if(!active)return;
+            active=false;
+            if(manager)manager.OnStationFiring-=Trigger;
+            ReleasePilot();
+            wake?.Dispose();wake=null;
+            cable?.Dispose();cable=null;
+            if(box)Destroy(box.gameObject);
+            if(davit)Destroy(davit.gameObject);
+            foreach(var child in hidden)if(child)child.SetActive(true);
+            foreach(var plate in plates)if(plate)plate.enabled=true;
+            hidden.Clear();plates.Clear();
+            manager=null;mount=null;air=null;
+            enabled=false;
+        }
+    }
+}

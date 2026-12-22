@@ -35,7 +35,7 @@ namespace AH16N {
             facing=guard;start=stop=end;
             nextStep=Time.time+beat[seat];
             scanOffset=seat*1.71f;
-            rounds=Rider.Specialist(seat)?2:0;
+            // Ammunition was restored from this passenger's seat on dismount.
             nextLook=Time.time+.45f+Repeat(seat*.137f,.761f);
         }
         void OnLoss(){
@@ -82,9 +82,13 @@ namespace AH16N {
             if(detail==null)return;
             dt=Min(dt,.1f);
             float now=Time.time;
-            if(unit.IsServer)Review(now);
+            if(abortAt>=0){Brace(dt);return;}
+            if(returning){
+                victim=null;
+                if(!moving&&draw<.001f&&now>=waitAfterShot){Approach(dt);return;}
+            }else if(unit.IsServer)Review(now);
             // Small staggered movements around the circle, never pursuit.
-            if(!moving&&draw<.001f&&!victim&&now>=nextStep){
+            if(!returning&&!moving&&draw<.001f&&!victim&&now>=nextStep){
                 var outwards=guard*Q.Euler(0,Sin(scanOffset+stepCount*2.25f)*14,0);
                 int occupied=0;
                 foreach(var member in detail.soldiers)if(member&&member!=this&&!member.lost&&member.moving)occupied++;
@@ -137,7 +141,7 @@ namespace AH16N {
             person.Pose(move);
             person.Render();
             Footing(ground,facing,kneel,pace,seat);
-            if(unit.IsServer)TryLaunch(now);
+            if(!returning&&unit.IsServer)TryLaunch(now);
         }
     }
 }

@@ -141,10 +141,10 @@ public static partial class LB {
             }
         }
     }
-    static void Load(Edit e,string path,WeaponMount one,WeaponMount two,UnitDefinition left=null,UnitDefinition right=null,bool guns=true,WeaponMount extraL=null,WeaponMount extraR=null,bool transport=false,bool gau=false){
+    static void Load(Edit e,string path,WeaponMount one,WeaponMount two,UnitDefinition left=null,UnitDefinition right=null,bool guns=true,WeaponMount extraL=null,WeaponMount extraR=null,bool transport=false,bool gau=false,bool hoist=false){
         var p=path+"._mounts";
         var pair=gau?heavy:scout;
-        var equipment=new[]{one,two,guns?pair[0]:null,guns?pair[1]:null,extraL,extraR,transport?squad:null};
+        var equipment=new[]{one,two,guns?pair[0]:null,guns?pair[1]:null,extraL,extraR,transport?squad:hoist?rescue:null};
         e.N(p,equipment.Length);
         for(int j=0;j<equipment.Length;j++){
             var q=p+"["+j+"]";
@@ -180,7 +180,7 @@ public static partial class LB {
         }
         EditorUtility.SetDirty(cfg);
         var d=Obj.Instantiate(attack);d.jsonKey=key;d.WorkshopTag=title;d.unitName=title;d.code="AH-16N";
-        d.description="A compact two-seat scout and light assault helicopter. A short-range mast AESA and six helmet apertures supplement the chin sight. Each bench carries a rotary gun and two stations. Fit up to four AGM-48s underneath and two on the vertical tip rail. Supply pods open outboard. Choose Infantry Squad under Cabin to dismount eight troops on foot or by fast rope. Raise the throttle to start the turbine and avionics.";
+        d.description="A compact two-seat scout and light assault helicopter. A short-range mast AESA and six helmet apertures supplement the chin sight. Each bench carries a rotary gun and two stations. Fit up to four AGM-48s underneath and two on the vertical tip rail. Supply pods open outboard. Under Cabin, choose Infantry Squad for insertion and extraction or Rescue basket to recover downed pilots. Raise the throttle to start the turbine and avionics.";
         d.mapIcon=Planform("Owl");
         d.aircraftParameters=cfg;d.unitPrefab=null;d.restRotation=V.zero;
         d.length=7.51f;d.width=8.3f;d.height=3.14f;d.manpower=2;d.mass=1052;d.value=15f;
@@ -199,14 +199,14 @@ public static partial class LB {
             var presets=new[]{("Light scout",(WeaponMount)null,(WeaponMount)null),("Armed reconnaissance",Ref<WeaponMount>("AGM_scanner1_double_compact"),rocket),
                 ("Light assault",rocket,rocket),("Anti-armor",atgm,atgm),("Resupply",unitCargo,unitCargo),("Rocket salvo",rocket,rocket),("Clean",null,null),
                 ("Escort",rocket,rocket),("Heavy assault",atgm,atgm),("Armed delivery",unitCargo,unitCargo),
-                ("Strike",agm4,agm4),("Transport",null,null),("Heavy scout",null,null)};
+                ("Strike",agm4,agm4),("Transport",null,null),("Heavy scout",null,null),("Rescue",null,null)};
             s.N("StandardLoadouts",presets.Length);
             for(int i=0;i<presets.Length;i++){
                 var path="StandardLoadouts["+i+"]";var a=presets[i];
                 s.Vals(path+".Name",a.Item1,path+".disabled",false,path+".FuelRatio",.71f);
                 bool delivery=i==4||i==9;
                 WeaponMount aux=i==7?Ref<WeaponMount>("IRMS1_double"):i==5||i==8||i==9?rocket:i==10?Ref<WeaponMount>("AGM1_double_compact"):null;
-                Load(s,path+".loadout",a.Item2,a.Item3,delivery?smallFuel:null,delivery?smallAmmo:null,i!=4&&i!=6&&i!=11,aux,aux,i==11,i==12);
+                Load(s,path+".loadout",a.Item2,a.Item3,delivery?smallFuel:null,delivery?smallAmmo:null,i!=4&&i!=6&&i!=11&&i!=13,aux,aux,i==11,i==12,i==13);
             }
         }
         var index=OpReferenceIndex.Load();var op=ScriptableObject.CreateInstance<OpAddAircraftToHangars>();
@@ -270,6 +270,7 @@ public static partial class LB {
             Assert(groups.Count(h=>h.weaponOptions.Contains(heavy[side]))==1&&group.precludingHardpointSets.Contains(6),"rotary station isolation");
         }
         Assert(groups[6].weaponOptions[1]==squad&&squad.ammo==8&&guard&&guard.unitPrefab,"eight-person transport");
+        Assert(groups[6].weaponOptions[2]==rescue&&rescue.prefab.GetComponent<Weapon>()&&rescue.mass<groups[6].massLimit,"rescue basket");
         foreach(var h in groups.Skip(4).Take(2))Assert(!h.weaponOptions.Any(t=>t&&t.info&&t.info.missile&&t.ammo>2&&t!=rocket),"maximum of two guided missiles on tip");
         Assert(smallFuel.unitPrefab&&smallAmmo.unitPrefab,"supplies");
         Debug.Log("LB_VALIDATED "+g.GetComponentsInChildren<MeshFilter>(true).Length+" render meshes, "+cfg.StandardLoadouts.Length+" presets");

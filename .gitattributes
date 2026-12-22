@@ -11,3 +11,4 @@
 *.png binary
 *.bin binary
 *.weights binary
+*.bytes binary

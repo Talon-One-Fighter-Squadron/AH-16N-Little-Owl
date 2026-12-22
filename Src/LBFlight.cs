@@ -59,7 +59,7 @@ public static partial class LB {
                 "nominalRPM",492,"torqueLimit",12240,"shaftFriction",543f,"nominalPower",423000f,
                 "liftNumber",0.0101f,"dragBase",0.00081f,"dragExponent",0.064f,"washout",3.35f,"stallAngle",14.45f,
                 "cyclicTravel",8.9f,"collectiveTravel",8.14f,"collectiveMin",0,"phaseLag",-38f,
-                "frameSamples",4,"radialSamples",3,"maxInputRate",5.45f,"VRSStrength",17,"VRSThreshold",4.5f,
+                "frameSamples",4,"radialSamples",3,"maxInputRate",4.32f,"VRSStrength",17,"VRSThreshold",4.5f,
                 "volume",.7f,"pitch",.94f,"detachOnEject",false);
         }
         var trTail=T("tailRotorBlades");trTail.rotation=Q.Euler(0,-90,0);
@@ -75,12 +75,16 @@ public static partial class LB {
                 "area",2.281f,"bladeDrag",.35f,"rpmThreshold",1220f,"criticalDamageThreshold",42);
         }
         var filter=cock.GetComponent<HeloControlsFilter>();
-        Set(filter,"tailRotorDist",5.077f,"heloFlyByWire.maxAngularVel",new V(0.975f,1.2f,1.48f),
-            "heloFlyByWire.directControlFactor",new V(0.764f,0.68f,0.73f),
-            "heloFlyByWire.pFactor",new V(4.26f,2f,3.84f),
-            "heloFlyByWire.dFactor",new V(0.05f,0.6f,0.046f),"autoHover.hoverBaseThrottle",0.345f,
+        // Increase commanded bank rate while relaxing automatic roll correction.
+        // The slower swash input ramp softens reversals and the pilot can
+        // still trade speed for lift. Power, inertia and stall limits stay intact.
+        Set(filter,"tailRotorDist",5.077f,"heloFlyByWire.maxAngularVel",new V(1.045f,1.27f,1.615f),
+            "heloFlyByWire.directControlFactor",new V(0.595f,0.598f,0.59f),
+            "heloFlyByWire.pFactor",new V(2.94f,1.74f,2.55f),
+            "heloFlyByWire.dFactor",new V(0.052f,0.605f,0.047f),"autoHover.hoverBaseThrottle",0.345f,
             "autoHover.maxSpeed",17f,"heloFlyByWire.gLimit",3.15f,
-            "heloFlyByWire.yawWeathervaneMinSpeed",27,"heloFlyByWire.yawWeathervaneMaxSpeed",50);
+            "heloFlyByWire.yawWeathervaneStrength",0.33f,
+            "heloFlyByWire.yawWeathervaneMinSpeed",29,"heloFlyByWire.yawWeathervaneMaxSpeed",54);
         Set(cock.GetComponent<AutopilotHelo>(),"hoverController.hoverThrottle",0.345f);
     }
     static void Skids() {

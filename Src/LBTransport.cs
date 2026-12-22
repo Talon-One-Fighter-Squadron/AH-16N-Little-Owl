@@ -10,7 +10,25 @@ using Q=UnityEngine.Quaternion;
 
 public static partial class LB {
     const string squadID="AH16N_Squad", memberID="AH16N_Dismount";
-    static WeaponMount squad;
+    static WeaponMount squad,rescue;
+    static WeaponMount RescueCabin(){
+        // A reusable station with stock controls. The plugin supplies the
+        // winch, so the game's separate cargo-hook rope must stay off.
+        var info=Obj.Instantiate(Ref<WeaponInfo>("CargoHook_info"));
+        info.weaponName="Rescue basket";info.shortName="HOIST";info.sling=false;
+        info.description="Hover beside a friendly downed pilot. Press Fire to lower the basket on a 24 m cable. Fire again to recall it empty. The winch automatically lifts the pilot to the cabin.";
+        info.fireInterval=.25f;info.weaponPrefab=null;
+        info=Put(info,"Aircraft","AH16N_HoistInfo");
+        var mount=Obj.Instantiate(Ref<WeaponMount>("CargoHook"));
+        mount.jsonKey="AH16N_Rescue";mount.mountName=info.weaponName;mount.description=info.description;
+        mount.info=info;mount.slingloadHook=false;mount.ammo=1;mount.mass=mount.emptyMass=54;
+        mount.drag=mount.emptyDrag=.079f;mount.RCS=mount.emptyRCS=.009f;mount.emptyCost=.018f;
+        var go=New(null,mount.jsonKey);
+        Set(go.AddComponent<Weapon>(),"info",info,"ammo",1);
+        mount.prefab=SaveModel(go,"Aircraft",mount.jsonKey);
+        Obj.DestroyImmediate(go);
+        return Put(mount,"Aircraft",mount.jsonKey+"_Mount");
+    }
     static UnitDefinition guard;
     static Material crewMaterial;
     static readonly string[] joints={"Hip","Torso","Head","Kit","ArmL","ForeL","HandL","ThighL","ShinL","BootL","ArmR","ForeR","HandR","ThighR","ShinR","BootR"};
@@ -120,10 +138,10 @@ public static partial class LB {
         Obj.DestroyImmediate(go);return item;
     }
     static void Transport(){
-        BakeRider();guard=GroundTeam();
+        BakeRider();guard=GroundTeam();rescue=RescueCabin();
         var info=Obj.Instantiate(Ref<WeaponInfo>("Troopsx8_info"));
         info.weaponName="Infantry Squad";info.shortName="SQUAD";
-        info.description="Press Fire while parked to dismount on foot or in a steady hover to fast-rope. Both 24 m ropes must reach firm ground. Eight troops form a perimeter. Four carry two anti-vehicle rounds each.";
+        info.description="Press Fire while parked to dismount on foot or in a steady hover to fast-rope. Both 24 m ropes must reach firm ground. Land near the squad to recover survivors. Four troops carry two anti-vehicle rounds each.";
         info.weaponPrefab=null;
         info=Put(info,"Aircraft","AH16N_TeamInfo");
         var mount=Obj.Instantiate(Ref<WeaponMount>("Troopsx8_UtilityHelo1_F"));
@@ -140,7 +158,7 @@ public static partial class LB {
         var hp=new Hardpoint{transform=At(root,"LB passengers",new V(0,-.043f,.043f)),part=zones["Cabin"],HardpointIndex=6};
         wm.hardpointSets[6]=new HardpointSet{
             name="Cabin",SymmetryName="Cabin",SymmetryWithPrev=false,
-            precludingHardpointSets=new List<byte>(),weaponOptions=new List<WeaponMount>{null,squad},
+            precludingHardpointSets=new List<byte>(),weaponOptions=new List<WeaponMount>{null,squad,rescue},
             hardpoints=new List<Hardpoint>{hp},dimensions=V.zero,massLimit=740
         };
         for(int i=0;i<6;i++)wm.hardpointSets[i].precludingHardpointSets.Add(6);

@@ -1,4 +1,5 @@
 using System;
+using HarmonyLib;
 using UnityEngine;
 using static UnityEngine.Mathf;
 using V3=UnityEngine.Vector3;
@@ -109,13 +110,95 @@ namespace AH16N {
             if(refTrack)speaker.outputAudioMixerGroup=refTrack.outputAudioMixerGroup;
             return speaker;
         }
+        // The game starts a separate looping source for sparking airframe
+        // collisions. Broken parts can still report through their old parent.
+        // Leave spark effects and impact physics untouched.
+        internal static void InstallScrapeGuard(Harmony patches){
+            var hook=AccessTools.DeclaredMethod(typeof(Aircraft),"ThrowSparks",new[]{typeof(V3),typeof(V3)});
+            if(hook==null||AccessTools.Field(typeof(Aircraft),"scrapeSource")?.FieldType!=typeof(AudioSource)){
+                LittleOwl.Log.LogWarning("Native scrape interface changed. Keeping game collision audio.");
+                return;
+            }
+            patches.Patch(hook,postfix:new HarmonyMethod(typeof(FlightDeck),nameof(CheckStrike)));
+        }
+        static void CheckStrike(Aircraft __instance,V3 __0,AudioSource ___scrapeSource){
+            if(!___scrapeSource||!LittleOwl.IsBird(__instance)||!__instance.LocalSim||
+               !__instance.TryGetComponent<FlightDeck>(out var deck))return;
+            deck.CheckScrape(___scrapeSource,__0);
+        }
+        readonly Collider[] contactArea=new Collider[24];
+        AudioSource scrape;
+        Transform rubbingPart;
+        V3 rubbingPoint;
+        float lastRub;
+        bool Self(Collider c){
+            if(!c)return false;
+            if(c.attachedRigidbody&&c.attachedRigidbody==a.rb)return true;
+            var owner=c.GetComponentInParent<UnitPart>();
+            return owner&&owner.parentUnit==a&&!owner.IsDetached();
+        }
+        // Only queried during a spark, or briefly during its release. Require
+        // an attached part AND a separate surface at the reported position.
+        // A building edge or ship is valid even far above the radar terrain.
+        Transform ContactAt(V3 p){
+            if((p-a.transform.position).sqrMagnitude>64f)return null;
+            int count=Physics.OverlapSphereNonAlloc(p,.12f,contactArea,Physics.AllLayers,QueryTriggerInteraction.Ignore);
+            Transform body=null;
+            bool surface=false;
+            for(int i=0;i<count;i++){
+                var c=contactArea[i];contactArea[i]=null;
+                if(!c)continue;
+                if(Self(c))body=c.transform;
+                else surface=true;
+            }
+            return surface?body:null;
+        }
+        static void Silence(AudioSource s){
+            if(!s)return;
+            s.volume=0;
+            s.Stop();
+        }
+        void CheckScrape(AudioSource source,V3 point){
+            var part=isActiveAndEnabled&&a&&a.rb&&!a.disabled?ContactAt(point):null;
+            if(!part){
+                // Don't cut off a concurrent, genuine scrape on another part.
+                if(source==scrape&&rubbingPart&&ContactAt(rubbingPart.TransformPoint(rubbingPoint)))return;
+                Silence(source);
+                scrape=null;rubbingPart=null;
+                return;
+            }
+            scrape=source;rubbingPart=part;
+            rubbingPoint=part.InverseTransformPoint(point);
+            lastRub=Time.time;
+        }
+        void ReleaseScrape(){
+            if(!scrape)return;
+            if(rubbingPart&&scrape.volume>0){
+                if(Time.time-lastRub<.045f)return;
+                if(ContactAt(rubbingPart.TransformPoint(rubbingPoint)))return;
+                scrape.volume=MoveTowards(scrape.volume,0,Time.unscaledDeltaTime*22f);
+                if(scrape.volume>.002f)return;
+            }
+            Silence(scrape);
+            scrape=null;rubbingPart=null;
+        }
+        void ResetShoes(){
+            RailsDown=0;
+            if(onShoe)quietSince=Time.time;
+            onShoe=false;wasFalling=0;
+            if(grind&&(footLevel>0||grind.volume>0||grind.isPlaying))Silence(grind);
+            footLevel=0;
+            if(knock&&(knock.volume>0||knock.isPlaying))Silence(knock);
+            if(scrape)Silence(scrape);
+            scrape=null;rubbingPart=null;
+        }
         void ShoeFrame(){
             foreach(var runner in runners)runner?.Pose();
             if(!a||!a.rb||!a.LocalSim||a.rb.isKinematic||a.disabled){
-                RailsDown=0;
-                if(grind&&grind.isPlaying)grind.Stop();
+                ResetShoes();
                 return;
             }
+            ReleaseScrape();
             if(!grind){
                 grind=LandingVoice("Alloy slide",true);grind.clip=a.scrapeSound;
                 knock=LandingVoice("Alloy contact",false);
@@ -132,7 +215,7 @@ namespace AH16N {
                 float slide=(v-normal*hit.normal).magnitude;
                 sink=Max(sink,-normal);
                 float pressure=InverseLerp(.0005f,.013f,full-hit.distance);
-                drift=Max(drift,slide*Sqrt(pressure));
+                if(pressure>0&&!Self(hit.collider))drift=Max(drift,slide*Sqrt(pressure));
             }
             foreach(var runner in runners)if(runner!=null&&runner.Intact){
                 loaded=false;
@@ -155,14 +238,21 @@ namespace AH16N {
             if(!touched&&onShoe)quietSince=now;
             onShoe=touched;
             wasFalling=Max(-a.rb.linearVelocity.y,wasFalling-Time.deltaTime*18);
-            float level=touched?.68f*Sqrt(InverseLerp(.32f,8f,drift)):0;
-            footLevel=MoveTowards(footLevel,level,Time.deltaTime*(level>footLevel?7:4.8f));
+            // End the slide as soon as the last loaded shoe clears the
+            // surface. Use a brief real-time fade to avoid an audio click.
+            float level=rails>0?.68f*Sqrt(InverseLerp(.32f,8f,drift)):0;
+            bool active=footLevel>0;
+            float change=rails==0?Time.unscaledDeltaTime*17f:Time.deltaTime*(level>footLevel?7:4.8f);
+            footLevel=MoveTowards(footLevel,level,change);
             if(grind.clip&&footLevel>.002f){
                 grind.pitch=.78f+.28f*InverseLerp(0,11,drift);grind.volume=footLevel;
                 if(!grind.isPlaying)grind.Play();
-            }else if(grind.isPlaying)grind.Stop();
+            }else if(active||grind.isPlaying){
+                Silence(grind);footLevel=0;
+            }
         }
         void FreeShoes(){
+            ResetShoes();
             if(knock)Destroy(knock.gameObject);
             if(grind)Destroy(grind.gameObject);
             if(bump)Destroy(bump);

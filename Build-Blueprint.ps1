@@ -22,4 +22,4 @@ $log=Join-Path $PSScriptRoot 'Blueprint.log'
 $options="-batchmode -nographics -quit -projectPath ""$project"" -executeMethod LB.Build -lbRoot ""$PSScriptRoot"" -logFile ""$log"""
 $process=Start-Process -FilePath $unity -WindowStyle Hidden -ArgumentList $options -WorkingDirectory $project -PassThru -Wait
 if($process.ExitCode -ne 0 -or !(Select-String -Path $log -Pattern '^LB_PACKAGED' -Quiet)){throw "Build did not finish. Read $log"}
-Get-FileHash -LiteralPath "$PSScriptRoot\Mods\AH-16N Little Owl_1.0.5.nobp" -Algorithm SHA256
+Get-FileHash -LiteralPath "$PSScriptRoot\Mods\AH-16N Little Owl_1.0.6.nobp" -Algorithm SHA256

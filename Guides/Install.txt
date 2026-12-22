@@ -1,5 +1,11 @@
-AH-16N Little Owl  •  1.0.5
+AH-16N Little Owl  •  1.0.6
 Nuclear Option   /   Windows x64   /   single-player
+
+RESCUE AND SQUAD EXTRACTION   /   See Pilot notes.txt before takeoff.
+
+Update both aircraft files together. To roll back, close the game and
+restore your previous Little Owl folder. See Pilot notes.txt to adjust
+the handling without reinstalling.
 
 INSTALL
 
@@ -7,7 +13,7 @@ INSTALL
    Manage > Browse local files. NuclearOption.exe should be in this folder.
 
 2. Use a compatible BepInEx 5 x64 Mono setup and NOBlueprinter 2.2.1.
-   The test build used Nuclear Option 0.35, BepInEx 5.4.23.5 and Windows x64.
+   Tested on Nuclear Option 0.35 with BepInEx 5.4.23.5 on Windows x64.
    Install the dependencies separately if you do not already have them.
    https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5
    https://github.com/nikkorap/NOBlueprinter-Releases/releases/tag/2.2.1
@@ -23,11 +29,11 @@ INSTALL
 4. Merge the BepInEx folder from this ZIP into the game folder. The two
    aircraft files should end up side by side at these paths.
 
-   BepInEx\plugins\Little Owl\AH-16N Little Owl_1.0.5.nobp
+   BepInEx\plugins\Little Owl\AH-16N Little Owl_1.0.6.nobp
    BepInEx\plugins\Little Owl\LittleOwl.dll
 
    The blueprint contains the aircraft. The plugin runs the cockpit,
-   helmet view, mounts, cargo release, squad, skid logic and damage.
+   helmet view, rescue hoist, mounts, cargo, squad, skids and damage.
    Keep the files together and update them as a pair. No Blender or Unity
    installation is needed for flying.
 
@@ -37,7 +43,7 @@ Start a local Free Flight on Heartland. Pick a helicopter pad and select
 AH-16N Little Owl. Try Light assault or Light scout for your first flight.
 Increase throttle to power up, wait for rotor speed to settle, then increase
 collective to lift off. Switch from LAND to FLIGHT using the gear control.
-See Pilot notes.txt for helmet, cargo and cockpit controls.
+See Pilot notes.txt for rescue, squad pickup, cargo and cockpit controls.
 
 CHECKS AND REMOVAL
 

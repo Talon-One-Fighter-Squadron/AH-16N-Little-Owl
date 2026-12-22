@@ -82,7 +82,7 @@ namespace AH16N {
             if(unit&&unit.IsServer&&!unit.disabled&&!contributing){unit.ModifyCaptureStrength(1);contributing=true;}
         }
         public void Lost(){
-            if(lost)return;
+            if(lost||embarked)return;
             lost=true;
             OnLoss();
             if(unit&&unit.IsServer&&contributing){unit.ModifyCaptureStrength(-1);contributing=false;}
@@ -128,6 +128,7 @@ namespace AH16N {
             return Transport.Surface(foot+V.up*.51f,1.14f,out V p)?Clamp((p.y-foot.y)/size,-.142f,.14f):0;
         }
         void Advance(float dt){
+            if(embarked)return;
             if(!unit||unit.disabled){Lost();return;}
             if(person==null||!person.Root)return;
             if(cleared&&holding){Guard(dt);return;}

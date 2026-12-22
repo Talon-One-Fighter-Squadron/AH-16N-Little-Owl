@@ -171,6 +171,10 @@ namespace AH16N {
             public Q leftRotation,rightRotation;
             public V offset;
             public V sight;
+            // Optional local contacts for weight transfers on the bench.
+            public V palmL,palmR;
+            public float pressureL,pressureR,anchorL,anchorR,foldL,foldR;
+            public float leanForward,leanSide,twistBody,watchSide,lookDown,stow;
         }
         public void Sit(int idx,Transform air,float now){
             Place(air.TransformPoint(Seat(idx)),air.rotation*Facing(idx),Size(idx));
@@ -196,7 +200,8 @@ namespace AH16N {
             float twist=Sin(stride)*m.run*6+m.kneel*(-11+4*Sin(.81f*now+seed));
             twist+=m.patrol*7.5f*Sin(now*.88f+seed)*Sin(.337f*now+seed);
             twist=Lerp(twist,-4f*Side(idx),m.draw);pitch+=m.draw*1.5f-2.24f*m.shock;
-            Q chest=Q.Euler(pitch,twist,1.25f*Sin(now*.9f+seed)+2*Sin(stride)*m.run);
+            Q chest=Q.Euler(pitch+m.leanForward,twist+m.twistBody,
+                m.leanSide+1.25f*Sin(now*.9f+seed)+2*Sin(stride)*m.run);
             Q upright=m.vertical.sqrMagnitude>.1f?Q.Slerp(Q.identity,Q.FromToRotation(V.up,m.vertical),.81f):Q.identity;
             chest=upright*chest;
             V basePos=Dir(1);
@@ -205,7 +210,8 @@ namespace AH16N {
             float scan=m.dismount?ready:m.reach;
             float watch=Lerp(look[idx]+gaze,4*Sin(now*1.3f+seed),scan);
             watch=Lerp(watch,gaze*1.4f+4*Sin(now*.4f+seed),m.kneel);
-            Q head=Q.Euler(Lerp(5+1.3f*breath,21,scan)-16*m.release+4*m.landing,watch,1.5f*Sin(seed+now*.53f));
+            Q head=Q.Euler(m.lookDown+Lerp(5+1.3f*breath,21,scan)-16*m.release+4*m.landing,
+                watch+m.watchSide,1.5f*Sin(seed+now*.53f));
             Q skull=chest*head;
             if(m.draw>.001f&&m.sight.sqrMagnitude>.25f)skull=Q.Slerp(skull,Q.LookRotation(m.sight,m.vertical)*Q.Euler(3,0,-Side(idx)*7),Blend(m.draw));
             Bone(2,Upper(2),skull);
@@ -213,7 +219,7 @@ namespace AH16N {
             float bank=Sin(seed)*9;
             V gun=new V(-.006f,.016f,idx>=6?.297f:.351f);
             Q gunRot=Q.Euler(0,0,bank);
-            float sling=Blend(m.reach*1.5f);
+            float sling=Max(m.stow,Blend(m.reach*1.5f));
             // Swing the sling away from the hand line, then bring the stock
             // into the shoulder as the rider reaches the outside of the circle.
             gun=V.Lerp(gun,new V(.204f,.222f,.074f),sling);
@@ -267,8 +273,12 @@ namespace AH16N {
                 V shoeUp=j==0?m.soleNormalL:m.soleNormalR;
                 if(shoeUp.sqrMagnitude>.5f)shoe=Q.Slerp(Q.identity,Q.FromToRotation(V.up,shoeUp),m.kneel)*shoe;
                 ankle=Q.Slerp(ankle,shoe,extension);
-                if(m.planted){foot=j==0?m.leftPlant:m.rightPlant;ankle=j==0?m.leftRotation:m.rightRotation;}
-                V pole=new V(k*(.13f+m.kneel*.09f),.12f,1);
+                float anchor=m.planted?1:j==0?m.anchorL:m.anchorR;
+                if(anchor>0){
+                    foot=V.Lerp(foot,j==0?m.leftPlant:m.rightPlant,anchor);
+                    ankle=Q.Slerp(ankle,j==0?m.leftRotation:m.rightRotation,anchor);
+                }
+                V pole=new V(k*(.13f+m.kneel*.09f),.12f+.53f*(j==0?m.foldL:m.foldR),1);
                 if(down)pole=V.Lerp(pole,new V(k*.16f,-1,.63f),Blend(m.kneel));
                 Chain(l,hip,foot,pole,ankle);
                 V arm=Upper(a);
@@ -280,6 +290,12 @@ namespace AH16N {
                 V handDir=V.Lerp(new V(-k*.063f,-.054f,.065f),new V(-k*.061f,.011f,.101f),ready);
                 handDir=V.Lerp(handDir,new V(-k*.061f,.056f,.059f),clamp);
                 V elbow=new V(k*(.54f+clamp*.44f),-.91f,-.44f);
+                float press=j==0?m.pressureL:m.pressureR;
+                if(press>0){
+                    grip=V.Lerp(grip,j==0?m.palmL:m.palmR,press);
+                    handDir=V.Lerp(handDir,new V(-k*.018f,-.079f,.063f),press);
+                    elbow=V.Lerp(elbow,new V(k*.84f,-.42f,-.77f),press);
+                }
                 ShoulderGrip(m,k,ref grip,ref handDir,ref elbow);
                 V wrist=grip-handDir;
                 Chain(a,arm,wrist,elbow,Q.FromToRotation(V.down,handDir));

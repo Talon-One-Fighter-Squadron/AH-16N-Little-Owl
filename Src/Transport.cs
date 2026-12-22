@@ -35,6 +35,7 @@ namespace AH16N {
         internal Rider[] riders;
         internal Transform[] lines=new Transform[2];
         internal bool Active=>team&&air;
+        internal bool GroundDoorInUse=>Active&&(active||PickingUp||team.ammo>0);
         Pilot observer;
         readonly List<GameObject> removed=new List<GameObject>(),added=new List<GameObject>();
         readonly List<MeshCollider> contacts=new List<MeshCollider>();
@@ -82,6 +83,7 @@ namespace AH16N {
                 if(observer)Hide(observer.transform);
             }
             riders=new Rider[8];
+            BeginRoster();
             for(int i=0;i<8;i++){
                 var person=riders[i]=new Rider(prefab,team.transform,true);
                 person.Sit(i,transform,Time.time);
@@ -91,7 +93,7 @@ namespace AH16N {
         }
         internal void Unfit(){
             if(riders==null)return;
-            Finish();group=null;RemoveCue();
+            Finish();EndRoster();group=null;RemoveCue();
             foreach(var g in removed)if(g)g.SetActive(true);
             foreach(var g in added)if(g)g.SetActive(false);
             foreach(var c in contacts)if(c)c.enabled=c.sharedMesh.name.StartsWith("LB_Hull_Pylon",StringComparison.Ordinal);
@@ -104,10 +106,12 @@ namespace AH16N {
             foreach(var c in contacts)if(c)c.enabled=c.sharedMesh&&c.sharedMesh.name.StartsWith("LB_Hull_Bench",StringComparison.Ordinal);
             if(active){Cycle(Min(Time.deltaTime,.12f));DrawCue();return;}
             if(Time.time>=lockout)Status=Condition();
+            Recall(Time.deltaTime);
             DrawCue();
             for(int i=0;i<8;i++){
                 var person=riders[i];
                 if(person==null||!person.Root)continue;
+                if(Seating(i,person))continue;
                 person.Sit(i,transform,Time.time);
                 person.Render();
             }

@@ -98,11 +98,11 @@ namespace AH16N {
         }
         void DrawCue(){
             if(!Active||air.disabled||!air.Ignition||!air.rb||!air.LocalSim||!GameManager.IsLocalAircraft(air)||
-                (!active&&team.ammo==0)){HideCue();return;}
-            float alpha=CueLevel();
+                (!active&&!PickupCue&&team.ammo==0)){HideCue();return;}
+            float alpha=PickupCue?PickupOpacity:CueLevel();
             var cam=CameraStateManager.i;
             if(alpha<=.001f||!cam||cam.followingUnit!=air||cam.mainCamera==null||CameraStateManager.cameraMode!=CameraMode.cockpit||
-                (!active&&(!air.weaponManager||air.weaponManager.currentWeaponStation==null||
+                (!active&&!PickupCue&&(!air.weaponManager||air.weaponManager.currentWeaponStation==null||
                 !air.weaponManager.currentWeaponStation.Weapons.Contains(team)))||!EnsureCue()){
                 HideCue();return;
             }
@@ -112,7 +112,10 @@ namespace AH16N {
             redraw=Time.time+.078f;
             string text;
             Color tint=Instrument.amber;
-            if(Status=="TOO HIGH"){
+            if(PickupCue){
+                text=(PickingUp?"BOARDING":Status=="HOLD"?"ON HOLD":"PICKUP")+"   /   "+team.ammo+" ABOARD";
+                if(Status!="HOLD")tint=PickingUp?Instrument.ice:Instrument.green;
+            }else if(Status=="TOO HIGH"){
                 text="TOO HIGH   /   "+DescentReadout();
             }else if(Status=="READY"){
                 text="RAPPEL READY   /   "+team.ammo+" ABOARD";tint=Instrument.green;
