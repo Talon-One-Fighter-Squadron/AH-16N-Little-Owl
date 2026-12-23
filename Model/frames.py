@@ -42,8 +42,9 @@ def inside():
         beam('Keel channel',(s*.226,-1.079,.69),(s*.285,.618,.614),.069,.012,'Titanium',.001)
         for j in range(8):
             y=-.962+j*.193
-            x=.256+.00365*j
-            rod('Web relief',(s*(x+.023),y,.694),(s*(x+.028),y,.694),.033,'Dark',12)
+            t=(y+1.08)/1.701
+            x=.226+.059*t;z=.726-.073*t
+            rod('Web relief',(s*(x+.020),y,z),(s*(x+.026),y,z),.033,'Dark',12)
         tube('Trim cable',[(s*.355,-1.212,.79),(s*.362,-.915,.747),(s*.42,-.42,.703),(s*.389,.345,.72),(s*.371,.596,.691)],.011,'Rubber',8)
         tube('Hydraulics',[(s*.34,-.963,.747),(s*.364,-.817,.71),(s*.399,-.49,.68),(s*.38,.331,.698),(s*.38,.631,.691)],.007,'Steel',7)
         for y,z in [(-.761,.701),(.508,.729)]:
@@ -53,8 +54,8 @@ def inside():
         for f,a in [(crow,.056),(bridge,-.042)]:
             pts=[hull(f(k)+a,k,s,-.067) for k in span(44,120,20)]
             tube('Door roll frame',pts,.015,'Parker',8)
-            for p in (pts[0],pts[-1]):
-                rod('Post end socket',p,p+V((s*.015,0,0)),.021,'Titanium',8,.018)
+            for k,p in ((44,pts[0]),(120,pts[-1])):
+                rod('Post end socket',p,hull(f(k)+a,k,s,-.022),.021,'Titanium',8,.018)
     box('Underfloor cell',(0,-.135,.723),(.433,1.275,.17),'Rubber',.032)
     for y in (-.657,-.172,.321):
         box('Tank band',(0,y,.727),(.449,.051,.188),'Parker',.011)
@@ -93,7 +94,7 @@ def inside():
             p=[(s*.323,.711,z),(s*.348,.799,z-.013),(s*.375,.901,z-.145),(s*.397,.972,z-.286),(s*.391,1.072,z-.353),(s*.333,1.246,z-.38),(s*.266,1.32,z-.36),(s*.201,1.332,z-.299)]
             tube('Accessory line',p,(.016,.011,.009,.008)[i],m,9)
             for j in (0,3,6):
-                a,b=map(V,p[j:j+2]);rod('Hose ferrule',a,a.lerp(b,.34),.018,'Steel' if i==0 else 'Titanium',7)
+                a,b=map(V,p[j:j+2]);rod('Hose ferrule',a if j else a-V((0,.012,0)),a.lerp(b,.34),.018,'Steel' if i==0 else 'Titanium',7)
         for i in range(3):
             p=(s*.367,.807,1.017+i*.069)
             box('Service block',p,(.127,.208,.055),'Gunmetal',.011)
@@ -141,6 +142,13 @@ def inside():
         for i in range(4):
             q=1.571*i+pi*.25
             rod('Bearing arm',center(y),center(y)+V((.158*sin(q),0,.158*cos(q))),.014,'Gunmetal',7)
+        if name=='Saddle':
+            # Seat the drive carrier inside the fixed shell ahead of the
+            # removable sleeve. Keep the tie to the shear web on this side.
+            for s in (-1,1):
+                end=saddle_at(y,center(y).z,s,-.006)
+                rod('Carrier support',center(y)+V((.051*s,0,0)),end,.010,'Gunmetal',9)
+                rod('Frame tie',center(y)+V((.154*s,0,0)),center(2.55)+V((.154*s,0,0)),.008,'Parker',8)
     part('Saddle')
     rod('Transmission',(0,.431,2.373),(0,1.115,2.313),.109,'Gunmetal',23,.076)
     for y in (.49,.76,1.041):
@@ -148,7 +156,7 @@ def inside():
     for s in (-1,1):
         tube('Servo loom',[(s*.089,.358,2.339),(s*.131,.457,2.328),(s*.136,.708,2.3),(s*.117,1.066,2.255),(s*.084,1.167,2.239),(0,1.141,2.279)],.017,'Rubber',9)
         # Above the unbroken boom crown, housed inside the sloping cover.
-        rod('Dorsal rail',(s*.167,.318,2.267),(s*.093,1.176,2.206),.021,'Parker',8)
+        rod('Dorsal rail',(s*.167,.301,2.267),(s*.093,1.176,2.206),.021,'Parker',8)
     part('Cabin')
 startRibs=len(ITEMS)
 inside()

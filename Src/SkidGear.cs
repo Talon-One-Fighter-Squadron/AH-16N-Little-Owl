@@ -30,9 +30,27 @@ namespace AH16N {
             internal static bool Touch(Transform point,float travel,out RaycastHit hit){
                 return Physics.Raycast(point.position,-point.up,out hit,travel,PhysicsLayers.StaticsMask|PhysicsLayers.ShipsMask,QueryTriggerInteraction.Ignore);
             }
-            static float Rise(Transform point,float travel){
-                float d=Touch(point,travel,out var hit)?hit.distance:travel;
-                return Clamp(.1312f-d,-.042f,.112f);
+            // Heights are in the rail's own plane. Keep just over a millimetre
+            // between the wear strip and the surface to avoid depth fighting.
+            const float span=1.533f, pad=.1314f, lift=.085f;
+            static bool Surface(V3 point,V3 up,out float rise){
+                // Start above the suspension ray so a compressed shoe can still
+                // see a rooftop during the interpolated impact frame.
+                if(Physics.Raycast(point+up*lift,-up,out var hit,.34f+lift,
+                    PhysicsLayers.StaticsMask|PhysicsLayers.ShipsMask,QueryTriggerInteraction.Ignore)){
+                    rise=pad+lift-hit.distance;
+                    return true;
+                }
+                rise=-1;
+                return false;
+            }
+            static void Support(V3 from,V3 axis,V3 up,float extra,float relief,float opposite,ref float end){
+                if(!Surface(from+axis*extra,up,out float required))return;
+                // The heel and curved toe overhang the sprung legs. Solve the
+                // minimum correction about the opposite contact, with no
+                // second spring or impulse applied to the rigidbody.
+                float ratio=extra/span;
+                end=Max(end,(required-relief+ratio*opposite)/(1+ratio));
             }
             internal void Pose(){
                 if(!Intact){
@@ -45,18 +63,32 @@ namespace AH16N {
                 }
                 // Read the current interpolated surface positions. Wheel spin and axle
                 // prediction are not appropriate for the fixed skids.
-                float f=Rise(front,.1505f),b=Rise(back,.171f);
+                V3 up=front.up,forward=front.forward;
+                V3 nose=front.position,heel=back.position;
+                bool nf=Surface(nose,up,out float f),nb=Surface(heel,up,out float b);
+                f=Max(pad-.1505f,f);b=Max(pad-.171f,b);
+                if(nf||nb){
+                    // Measured from the ends of the actual mesh, including the
+                    // underside of the curved toe and both flat wear plates.
+                    Support(heel,-forward,up,.161f,0,f,ref b);
+                    Support(nose,forward,up,.152f,0,b,ref f);
+                    Support(nose,forward,up,.679f,.0073f,b,ref f);
+                    Support(nose,forward,up,.797f,.019f,b,ref f);
+                    f=Min(f,.145f);b=Min(b,.145f);
+                }
                 if(Abs(f-leading)+Abs(b-trailing)<.00022f)return;
                 leading=f;trailing=b;
                 float mid=.5f*(f+b);
-                var q=Q.AngleAxis(-Atan2(f-b,1.533f)*Rad2Deg,V3.right);
+                var q=Q.AngleAxis(-Atan2(f-b,span)*Rad2Deg,V3.right);
                 var contact=new V3(0,-.770f,.2565f);
                 rail.localRotation=q;
                 rail.localPosition=rest+contact+V3.up*mid-q*contact;
                 // Keep the cross tube feet engaged with both saddles and the
                 // upper ends buried in their sockets. No accumulated rotations.
-                legs.localScale=new V3(1,1-mid/.704f,1);
-                legs.localPosition=V3.up*(-.734f*mid/.704f+mid);
+                // Socket and saddle stations in the extended mesh are at
+                // -.036 and -.683 from the rail pivot, respectively.
+                legs.localScale=new V3(1,1-mid/.647f,1);
+                legs.localPosition=V3.up*(-.683f*mid/.647f);
             }
         }
         readonly Runner[] runners=new Runner[2];

@@ -9,13 +9,15 @@ namespace AH16N {
     // Solve the limbs to this cockpit's moving controls without stretching the skeleton.
     internal sealed class Crew {
         readonly Pilot pilot;
-        readonly Transform cabin;
+        readonly Transform cabin,skull;
+        Q lastHead;
         readonly List<Limb> links=new List<Limb>(4);
         internal Crew(Pilot p,Transform aircraft,Transform cyclic,Transform collective,Transform leftPedal,Transform rightPedal){
             pilot=p;cabin=aircraft;
             if(!p)return;
             var rig=p.GetComponentsInChildren<Transform>(true);
             Transform Locate(string item)=>Array.Find(rig,x=>x.name==item);
+            skull=Locate("head");
             for(int i=0;i<2;i++){
                 string s=i==0?"_L":"_R";float side=i==0?-1:1;
                 var foot=Locate("foot"+s);
@@ -23,7 +25,7 @@ namespace AH16N {
                     new V(0,.098f,-.213f),new V(side*.006f,.072f,.202f),new V(.14f*side,1,.27f));
                 bool stick=i==1;
                 Bind(Locate("upperarm"+s),Locate("forearm"+s),Locate("hand"+s),Locate("hand"+s+"_end"),stick?cyclic:collective,
-                    stick?new V(.047f,.427f,-.129f):new V(-.029f,.105f,.201f),
+                    stick?new V(.047f,.427f,-.043f):new V(-.029f,.105f,.201f),
                     stick?new V(-.078f,-.014f,.142f):new V(.050f,-.045f,.131f),
                     new V(.64f*side,-.72f,-1.02f));
             }
@@ -33,6 +35,13 @@ namespace AH16N {
         }
         internal void Pose(){
             if(!pilot||pilot.ejected||!cabin)return;
+            // The animator writes a new head pose after initialization.
+            // Compensate for the seat rake once per new pose, including LOD
+            // changes where a cached pose may be held across many frames.
+            if(skull&&!pilot.dead&&skull.localRotation!=lastHead){
+                skull.rotation=Q.AngleAxis(-8f,cabin.right)*skull.rotation;
+                lastHead=skull.localRotation;
+            }
             foreach(var joint in links)joint.Apply(cabin);
         }
         sealed class Limb {

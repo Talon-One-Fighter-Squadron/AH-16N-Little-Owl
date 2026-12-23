@@ -5,6 +5,9 @@ Shader "Little Owl/Enamel lettering" {
         _Cabin("Deck legends",Float)=0
         _Flood("Panel lighting",Range(0,1))=0
         _Plate("Solid instrument",Float)=0
+        _Badge("Airframe insignia",Float)=0
+        _BadgeRect("Faction sprite",Vector)=(0,0,1,1)
+        _BadgeFit("Insignia proportions",Vector)=(1,1,0,0)
     }
     SubShader {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent-24" "IgnoreProjector"="True" }
@@ -22,7 +25,8 @@ Shader "Little Owl/Enamel lettering" {
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
-                half _Cabin, _Flood, _Plate;
+                half _Cabin, _Flood, _Plate, _Badge;
+                float4 _BadgeRect, _BadgeFit;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             struct Input {
@@ -35,6 +39,7 @@ Shader "Little Owl/Enamel lettering" {
                 float4 p:SV_POSITION;
                 float2 uv:TEXCOORD0;
                 half3 light:TEXCOORD1;
+                float2 localUV:TEXCOORD2;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
             Raster Vert(Input v) {
@@ -42,7 +47,8 @@ Shader "Little Owl/Enamel lettering" {
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.p=TransformObjectToHClip(v.p.xyz);
-                o.uv=v.uv;
+                o.localUV=(v.uv-.5)*_BadgeFit.xy+.5;
+                o.uv=o.localUV*_BadgeRect.zw+_BadgeRect.xy;
                 half3 n=TransformObjectToWorldNormal(v.n);
                 Light sun=GetMainLight();
                 half3 sh=max(0.0h,SampleSH(n));
@@ -58,7 +64,11 @@ Shader "Little Owl/Enamel lettering" {
                 // The mip alpha measures the fraction of a pixel covered by paint.
                 // A hard test here fills small letter counters and breaks fine lines.
                 half4 raw=SAMPLE_TEXTURE2D_BIAS(_BaseMap,sampler_BaseMap,i.uv,-.38);
-                float2 footprint=fwidth(i.uv)*2048;
+                if(_Badge>.5h){
+                    raw.a*=all(abs(i.localUV-.5)<=.5)?1.0h:0.0h;
+                    raw.rgb=lerp(raw.rgb,dot(raw.rgb,half3(.213h,.715h,.072h)).xxx,.18h);
+                }
+                float2 footprint=fwidth(i.uv)*lerp(2048,212,_Badge);
                 half fade=1-smoothstep(10,22,max(footprint.x,footprint.y));
                 half a=saturate(raw.a*(1.0h+_Cabin*.115h))*_BaseColor.a*fade;
                 a=lerp(a,1,_Plate);

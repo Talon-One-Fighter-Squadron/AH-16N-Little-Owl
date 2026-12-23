@@ -31,6 +31,31 @@ namespace AH16N {
         Vector3 approach;
         bool recording;
         readonly List<Mesh> fractures=new List<Mesh>();
+        // Apply only to this Owl's own structural cells, once at assembly.
+        // Change the native penetration response so through-hits also lose
+        // energy. Target ~70% of the stock Chicane's direct LMG hit counts
+        // per critical component. HP, crash loads, blast and fire stay stock.
+        static void Reinforce(AeroPart part,string key){
+            float protection,tolerance;
+            switch(key){
+                case "Cabin": case "Nose": case "Keel":
+                    protection=51f;tolerance=4.25f;break;
+                case "Engine":
+                    protection=85f;tolerance=4.75f;break;
+                case "Mast":
+                    protection=62f;tolerance=8.75f;break;
+                case "Saddle": case "Boom": case "TailDrive":
+                    protection=53f;tolerance=10f;break;
+                case "Fin":
+                    // The tail drive also fails if the fin loses enough HP.
+                    protection=50f;tolerance=10.6f;break;
+                default:return;
+            }
+            var plate=part.GetArmorProperties();
+            if(plate==null)return;
+            plate.pierceArmor=protection;
+            plate.pierceTolerance=tolerance;
+        }
         void LinkStructure(){
             var sections=a.GetComponentsInChildren<AeroPart>(true);
             panels=new Panel[sections.Length];
@@ -48,6 +73,7 @@ namespace AH16N {
                 if(skin)piece.skins=skin.GetComponentsInChildren<MeshRenderer>(true);
                 piece.hulls=p.GetComponents<Collider>();
                 piece.key=mesh;
+                Reinforce(p,mesh);
                 // These labels never change, even when the associated part breaks away.
                 piece.watchJoint=piece.skid||piece.wing||mesh=="Boom"||mesh=="Mast";
                 piece.affectsCanopy=mesh=="BowL"||mesh=="BowR";
@@ -240,9 +266,15 @@ namespace AH16N {
             ScheduleBulkheadLoad(rate);
             Crush(cabin,116*u*u);
             Crush(nose,71*u*u);
+            // More headroom for an upright skid landing. Fade it out for
+            // side impacts and by the start of bulkhead failure at 13 m/s.
+            float upright=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.7f,.94f,a.transform.up.y));
+            float landing=1f-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8f,13f,rate));
+            float skidRate=rate/(1f+.15f*upright*landing);
+            float skidLoad=Mathf.InverseLerp(5.5f,18.5f,skidRate);
             foreach(var piece in panels)if(piece.skid&&a.transform.up.y>.28f){
                 float ratio=Mathf.Clamp(1-piece.side*a.transform.right.y*2,.55f,1.52f);
-                Crush(piece,135*u*ratio);
+                Crush(piece,135*skidLoad*ratio);
             }
         }
         float lossTime=-1;

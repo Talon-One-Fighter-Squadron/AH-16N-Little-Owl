@@ -6,7 +6,7 @@ def tail(y,z,s,ofs=0):
     w,c,h=interp(y,boomT)
     return V((s*(w*max(0,1-abs((z-c)/h)**(2/.87))**(.87/2)+ofs),y,z))
 def hatch(n,fn,s,y,z,w,h,r,m='Panel',bolts=True):
-    inset=n in ('Drive fastener','Drive sight housing') or fn is saddle_at
+    inset=n in ('Drive fastener','Drive sight housing','Powerplant latch') or fn is saddle_at
     r=min(r,w*.45,h*.45)
     T=[(y+sy*(w*.5-r)+r*cos(t),z+sz*(h*.5-r)+r*sin(t)) for j,(sy,sz) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]) for t in span(j*pi*.5,(j+1)*pi*.5,4)]
     # A uniform conformal grid preserves surface normals at glancing angles.
@@ -75,15 +75,15 @@ for s in (-1,1):
         u=V((s,-.043,.011))
         rod('Cap',a-.009*u,a+.005*u,.041,'Parker',22)
         dimring('Cap bead',a+.006*u,u,.036,.0026,'Gunmetal',18)
-        box('Cap key',a+.008*u,(.005,.024,.004),'Titanium',.001,(13,0,0))
+        box('Cap key',a+.0068*u,(.005,.024,.004),'Titanium',.001,(13,0,0))
         if y<.8:
-            p=a+.011*u
+            p=a+.004*u
             rod('Latch dog',p,p+V((s*.016,-.016,-.021)),.007,'Titanium',6)
             dimring('Retaining bail',p+V((s*.021,-.016,-.042)),u,.021,.0021,'Titanium',16)
     label('jet',skin(1.103,1.249,s,.006),(0,s,0),Z,.0145,bend=lambda a:skin(a.y,a.z,s,.006),nx=7,ny=2)
     for j in range(4):
         y=.622+.031*j
-        tube('Engine slot',[skin(y-.013,1.668,s,.009),skin(y+.003,1.719,s,.009)],.005,'Gunmetal',6)
+        tube('Engine slot',[skin(y-.013,1.668,s,.0072),skin(y+.003,1.719,s,.0072)],.005,'Gunmetal',6)
     part('Cowl')
     if s>0:
         for y in (.294,1.166):
@@ -127,14 +127,16 @@ for s in (-1,1):
     part('Keel')
     for y in span(-1.231,-.525,11):rivet(hull(y,123,s,.008),(s,0,-.33),.0056)
     part('Post'+side)
-    for a in (57,111):
+    for a in (59,111):
         p=hull(crow(a)+.016,a,s,.012)
+        beam('Door hinge leaf',p,p+V((-.027*s,.052,0)),.019,.043,'Parker',.002)
         rod('Door hinge',p-.044*Z,p+.044*Z,.013,'Titanium',10)
         rod('Door pin',p-.051*Z,p+.053*Z,.006,'Steel',9)
     part('Cabin')
-    beam('Hand rail mount',(s*.485,-.708,2.071),(s*.435,-.684,1.994),.034,.032,'Parker')
-    tube('Grab handle',[(s*.435,-.684,2.036),(s*.435,-.654,1.991),(s*.435,-.393,1.991),(s*.435,-.339,2.046),(s*.453,-.298,2.096)],.015,'Gunmetal',12)
-    beam('Handle bracket',(s*.435,-.635,2.012),pillar(36,.775,s,-.024),.022,.023,'Gunmetal',.003)
+    rootGrip=roofbow(0,39*s,-.022)+V((-.040*s,.205,.018))
+    beam('Hand rail mount',rootGrip,(s*.435,-.654,2.013),.022,.022,'Parker',.003)
+    tube('Grab handle',[(s*.435,-.654,2.013),(s*.435,-.393,2.013),(s*.435,-.339,2.052),(s*.453,-.298,2.123)],.015,'Gunmetal',12)
+    beam('Handle bracket',(s*.435,-.635,2.020),pillar(32,.775,s,-.024),.022,.023,'Gunmetal',.003)
     part('Bow'+side)
     for a in span(4,127,33):rivet(pillar(a,.19,s,.001),(s*sin(rad(a)),-.3,cos(rad(a))),.0042,'Titanium',6)
     for a in (62,103):

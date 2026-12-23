@@ -61,6 +61,7 @@ namespace AH16N {
         static float HalfSpan(string key){
             switch(key){
                 case "IRMS1_double":return .329f;
+                case Hydra.Key:return .212f;
                 case "AGM1_double_compact":case "AGM1_triple":case "AGM1_quad":case "AGM_scanner1_double_compact":return .258f;
                 case "ATGM1_quad":return .192f;
                 default:return .188f;
@@ -126,7 +127,15 @@ namespace AH16N {
             var mount=__instance.mount.WeaponMount;
             var go=__instance.GetSpawnedPrefab();
             if(!go||!mount)return;
-            if(mount.jsonKey=="LB_GAU19_L"||mount.jsonKey=="LB_GAU19_R"){
+            if(mount.jsonKey==Hydra.Key){
+                // Interleave the two pods in the native station list. Each
+                // round keeps the same physical tube through partial reloads.
+                if(go.TryGetComponent<HydraRack>(out var rack)){
+                    OwlLaser.Bind(__instance.part.parentUnit as Aircraft);
+                    foreach(var t in rack.tubes)if(t&&t.round)
+                        t.round.priority=2*t.index+__instance.HardpointIndex;
+                }
+            }else if(mount.jsonKey=="LB_GAU19_L"||mount.jsonKey=="LB_GAU19_R"){
                 GauDrive.Attach(go,mount.jsonKey=="LB_GAU19_L");
             }else if(mount.jsonKey=="IRMS1_double"){
                 var offset=go.transform.localPosition;offset.y=-.101f;

@@ -130,8 +130,9 @@ public static partial class LB {
         HeatShimmer();
         Use("IRSource_exhaustL",engine,new V(0,-.132f,-1.908f),"Exhaust");
         Use("engineFailEffect_L",engine,new V(0,.21f,-1.482f),"Core fire");
-        Use("pilot",cock,new V(-.314f,-.107f,.625f),null,true);
-        Use("gunner",cock,new V(.314f,-.107f,.625f),"Observer",true);
+        // Match the bucket rake, keeping both sets of feet on their pedals.
+        Use("pilot",cock,new V(-.314f,-.107f,.678f),null,true).rotation=Q.Euler(8,0,0);
+        Use("gunner",cock,new V(.314f,-.107f,.678f),"Observer",true).rotation=Q.Euler(8,0,0);
         foreach(var s in new[]{"L","R"}){
             int k=s=="L"?-1:1;
             var plank=Use("wing_"+s,root,new V(k*.917f,-.359f,.052f),"Pylon"+s);
@@ -157,7 +158,7 @@ public static partial class LB {
             e.A("dopplerSounds",engine.GetComponent<AudioSource>(),mast.GetComponent<AudioSource>());
             // Neutral helmetCamPoint on the seated pilot. Keep the optical origin
             // rigidly mounted to the cockpit, independent of pilot animations.
-            var eyes=At(cock,"AH-16N pilot eye",new V(-.314f,.608f,.560f));
+            var eyes=At(cock,"AH-16N pilot eye",new V(-.314f,.601f,.684f));
             e.Vals("flightAssist",false,"cockpitViewPoint",eyes);
         }
     }
@@ -233,7 +234,11 @@ public static partial class LB {
             var cover=Section("Cover"+side,engine,new V(k*.456f,.026f,-1.072f));
             Zone("Cover"+side,cover,engine,cover.position,13,.009f,6400,5420,8,-6);
             Tie("Cover"+side,"Saddle",new V(k*.31f,.583f,-.975f),3650,3110);
-            Zone("Skid"+side,skid,root,new V(k*.783f,-.955f,.271f),23,.032f,22600,17600,17,-18);
+            // A firmer touchdown can load just one leg. Raise the joint
+            // limits together without changing the skid's damage thresholds.
+            const float skidJointStrength=1.15f;
+            Zone("Skid"+side,skid,root,new V(k*.783f,-.955f,.271f),23,.032f,
+                 23730*skidJointStrength,18480*skidJointStrength,17,-18);
             ArtOn(draws["Skid"+side].transform,"Struts"+side);
             var p=T("wing_"+side);
             Zone("Pylon"+side,p,root,new V(k*1.037f,-.351f,.052f),31,.018f,29500,21100,8,-11,.044f);

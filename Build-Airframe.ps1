@@ -12,4 +12,7 @@ foreach($folder in 'renders','Baked'){
 $views=if($Preview){'full,port,look,door'}else{'none'}
 & $blender --background --factory-startup --python-exit-code 1 --python "$PSScriptRoot\Model\build.py" -- --tag littleowl --views $views --size 1600 --samples 18 --slate --save --export --inspect
 if($LASTEXITCODE){throw 'Blender did not complete.'}
+# The supplied 4K maps give each side its own UV space.
+& python "$PSScriptRoot\Paint\atlas.py"
+if($LASTEXITCODE){throw 'Livery UV export failed. Check Python and NumPy.'}
 Get-Item -LiteralPath "$PSScriptRoot\LittleOwl.blend","$PSScriptRoot\Baked\Aircraft.bin" |Select-Object Name,Length

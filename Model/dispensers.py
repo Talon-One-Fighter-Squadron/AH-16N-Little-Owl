@@ -47,7 +47,7 @@ def cassettes():
         name='Shutter'+side
         part(name,pivot,'Cover'+side)
         flare_pivots[name]=(pivot,U)
-        rod('Deflector • rolled hinge',pivot-U*.071,pivot+U*.071,.0049,'Parker',14)
+        rod('Deflector • rolled hinge',pivot-U*.074,pivot+U*.074,.0049,'Parker',14)
         box('Deflector • lip',at(0,.075,.021),(.139,.032,.0032),'Carbon',.0013,orient)
         box('Deflector • rolled edge',at(0,.09,.022),(.138,.003,.0048),'Gunmetal',.0013,orient)
         for i in (-1,0,1):

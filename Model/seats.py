@@ -26,6 +26,7 @@ def web(name,path,width,ma='Nylon',hem=True):
 for s in (-1,1):
     x=.348*s;side='L' if s>0 else 'R'
     part('Cabin')
+    seatBegin=len(ITEMS)
     # Slide rails and scalloped supports.
     for dx in (-.139,.139):
         box('Seat rail',(x+dx,-.484,.872),(.032,.634,.024),'Parker',.004)
@@ -61,7 +62,15 @@ for s in (-1,1):
         box('Buckle inset',(x+u*.045,-.724,1.093),(.024,.014,.003),'Rubber',.001)
         beam('Lap strap',(x+u*.079,-.624,1.079),(x+u*.17,-.52,1.071),.034,.007,'Rubber',.001)
     rod('Quick release',(x-.016,-.682,1.082),(x-.016,-.682,1.098),.025,'Gunmetal',16)
-    box('Release bar',(x-.016,-.682,1.103),(.042,.009,.008),'Parker',.001)
+    box('Release bar',(x-.016,-.682,1.101),(.042,.009,.008),'Parker',.001)
+    # Bring the backrest and harness up with the occupied bucket. Leave the
+    # front of the cushion clear of the cyclic gaiter. Keep the rail stops.
+    for seat in ITEMS[seatBegin:]:
+        if seat.name.startswith(('Seat rail','Track guide','Flush fastener','Seat underframe')):continue
+        for v in seat.data.vertices:
+            y,z=v.co.y,v.co.z
+            travel=.053*min(1,max(0,(y+.83)/.19))
+            v.co.y-=travel+.137*max(0,z-1.068)
     # Heel runners and the two linked pedal horns on each side.
     for u in (-1,1):
         k=x+u*.088
@@ -101,7 +110,12 @@ for s in (-1,1):
         for v in grip.data.vertices:
             k=max(0,min(1,(v.co.z-.93)/.356))
             v.co.z-=.059*k*k*(3-2*k)
+            v.co.y-=.086*k*k*(3-2*k)
     arm=x+.217
+    part('Cabin')
+    # Fixed pivot housing joins the bucket lug and the moving collective.
+    rod('Lever bearing',(x+.174,-.481,1.008),(arm+.009,-.423,1.012),.022,'Parker',14,.019,.001)
+    rod('Lever boss',(arm-.012,-.423,1.012),(arm+.012,-.423,1.012),.024,'Gunmetal',14,.024,.002)
     part('Collective'+side,(arm,-.423,1.012),'Cabin')
     rod('Collective lever',(arm,-.413,1.011),(arm,-.74,1.129),.013,'Gunmetal')
     rod('Twist grip',(arm,-.589,1.074),(arm,-.786,1.145),.019,'Rubber',16)
@@ -112,21 +126,29 @@ for s in (-1,1):
     for u in (-1,1):
         rod('Collective trim',(arm+.013*u,-.791,1.159),(arm+.013*u,-.787,1.184),.009,'Red' if u==1 else 'Steel')
     part('Cabin')
-# Starboard fire bottle, bracket and retaining bands.
-x=-.510;cy=-1.072
-# A folded channel anchored at the edge of the pan, clear of the pedal horn.
-box('Bottle heel',(x,cy,.937),(.095,.105,.015),'Parker',.004)
-box('Bottle rail',(x-.044,cy,1.044),(.011,.052,.224),'Gunmetal',.003)
-poly('Bottle stand',[(x-.049,.949),(x-.049,.91),(-.476,.822),(-.445,.827),(-.472,.931)],1,cy,.073,'Gunmetal',.003)
-for b in (-1,1):
-    rivet((x-.052,cy+b*.012,1.022),(-1,0,0),.004,'Steel',8)
-rod('Cabin extinguisher',(x,cy,.942),(x,cy,1.16),.043,'Gunmetal',20,.043,.006)
-oval('Shoulder',(x,cy,1.157),(.043,.043,.023),'Gunmetal',17,7)
-for h in (.979,1.107):
-    dimring('Bottle band',(x,cy,h),Z,.044,.004,'Parker')
-    box('Wall anchor',(x-.035,cy,h),(.093,.025,.018),'Titanium',.003)
-rod('Neck',(x,cy,1.17),(x,cy,1.211),.014,'Titanium',10)
-rod('Safety pin',(x-.028,cy,1.194),(x+.028,cy,1.194),.004,'Parker',8)
-dimring('Safety ring',(x+.035,cy,1.194),(1,0,0),.011,.0018,'Titanium',12)
-box('Lever',(x,cy+.023,1.2),(.021,.081,.014),'Parker',.003,(-21,0,0))
+
+# Starboard extinguisher. Base faces forward and the valve sits aft beside
+# the seat. Two tabs on the outboard bucket frame support the channel.
+x=-.579; z=1.017; base=-.910; shoulder=-.689
+box('Bottle heel',(x+.006,-.794,.973),(.044,.248,.009),'Parker',.0025)
+for y in (-.773,-.687):
+    box('Bottle stand',(-.554,y,.960),(.072,.027,.020),'Gunmetal',.002)
+    rivet((-.543,y,.969),Z,.004,'Steel',10)
+for y in (-.863,-.732):
+    box('Bottle saddle',(x,y,.979),(.048,.025,.009),'Rubber',.002)
+    rod('Bottle band',(x,y-.006,z),(x,y+.006,z),.040,'Parker',24,.04,.001)
+    box('Bottle clasp',(x-.038,y,z+.004),(.009,.019,.014),'Titanium',.0015)
+    box('Latch',(x-.043,y,z+.004),(.003,.012,.009),'Steel',.0009)
+rod('Cabin extinguisher',(x,base,z),(x,shoulder,z),.038,'Red',24,.038,.004)
+rod('Bottle foot rim',(x,base-.004,z),(x,base+.010,z),.039,'Red',24,.039,.0018)
+rod('Bottle base',(x,base-.005,z),(x,base-.003,z),.031,'Red',24,.031,.0004)
+oval('Shoulder',(x,shoulder-.003,z),(.038,.022,.038),'Red',20,10)
+rod('Bottle label',(x,-.837,z),(x,-.768,z),.0384,'Stencil',24)
+for y in (-.833,-.828,-.781):
+    rod('Label rule',(x,y,z),(x,y+.0018,z),.0388,'Parker',24)
+rod('Neck',(x,-.679,z),(x,-.640,z),.012,'Titanium',12)
+rod('Safety pin',(x-.023,-.654,z),(x+.023,-.654,z),.003,'Parker',8)
+dimring('Safety ring',(x-.022,-.654,z+.010),(1,0,0),.010,.0014,'Titanium',12)
+box('Lever',(x,-.680,z+.035),(.015,.077,.011),'Parker',.002,(-28,0,0))
+rod('Head coupling',(x,-.648,z),(x,-.648,z+.021),.009,'Gunmetal',10)
 part('Cabin')

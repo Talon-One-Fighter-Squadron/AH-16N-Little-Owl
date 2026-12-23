@@ -56,6 +56,7 @@ namespace AH16N {
             float extra=plank?Max(0,entryZ-.82f):0,loaded=Ease(extra,0,.2f);
             V Local(V pos){
                 pos.x*=side;
+                pos.y-=.030f*Ease(-pos.y,.10f,.92f);
                 return tr.TransformPoint(pos);
             }
             V gait=here+V.up*(.865f+.032f*stride*Cos(phase*2));

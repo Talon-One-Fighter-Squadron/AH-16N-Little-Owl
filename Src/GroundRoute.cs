@@ -55,7 +55,7 @@ namespace AH16N {
             Scenery,QueryTriggerInteraction.Ignore);
 
         sealed class Planner {
-            const float Door=1.34f,SkidY=-1.23f;
+            const float Door=1.34f,SkidY=-1.26f;
             readonly Transform frame;
             readonly int side;
             readonly V start,from;

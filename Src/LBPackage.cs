@@ -167,28 +167,34 @@ public static partial class LB {
         }
         cfg=Put(parameters,"Aircraft","LittleOwl_Parameters");
         // Independent livery assets are required for both factions.
-        var colors=new LiveryData.TextureColor[4];for(int j=0;j<4;j++)
-            colors[j]=new LiveryData.TextureColor{Color=new Color32((byte)(47+j*3),(byte)(52+j*3),(byte)(56+j*3),255),Count=1};
         var b=cfg.liveries[0].faction;var p=cfg.liveries[2].faction;
         cfg.liveries=new List<AircraftParameters.Livery>();
-        for(int j=0;j<2;j++){
-            var data=ScriptableObject.CreateInstance<LiveryData>();data.Texture=Tex("Coating");data.Glossiness=.42f;data.Colors=colors;
-            data=Put(data,"Fleet",j==0?"LB_Graphite_BDF":"LB_Graphite_PALA");
+        var labels=new[]{"BDF • Temperate","PALA • Red Mesa","Graphite • BDF","Graphite • PALA"};
+        var ids=new[]{"LB_Temperate","LB_RedMesa","LB_Graphite_BDF","LB_Graphite_PALA"};
+        for(int j=0;j<labels.Length;j++){
+            var palette=j==0?new[]{0x495139,0x79786d,0x363a33,0x616450,0x96988a}:
+                j==1?new[]{0xa99279,0x89634c,0xbda990,0x655448,0x443d39}:
+                new[]{0x313230,0x2b2d2d,0x353737,0x393a3a,0x212222};
+            var data=ScriptableObject.CreateInstance<LiveryData>();data.Texture=Tex(j==0?"OwlTemperate":j==1?"OwlMesa":"Skin");
+            data.Glossiness=.05f;
+            data.Colors=palette.Select((c,i)=>new LiveryData.TextureColor{Color=new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255),Count=5-i}).ToArray();
+            Assert(data.Texture.width==4096&&data.Texture.height==4096,"skin atlas "+j);
+            data=Put(data,"Fleet",ids[j]);
             string guid=AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(data));
-            cfg.liveries.Add(new AircraftParameters.Livery{name=j==0?"Graphite • BDF":"Graphite • PALA",
-                faction=j==0?b:p,assetReference=new AssetReferenceLiveryData(guid)});
+            cfg.liveries.Add(new AircraftParameters.Livery{name=labels[j],
+                faction=j%2==0?b:p,assetReference=new AssetReferenceLiveryData(guid)});
         }
         EditorUtility.SetDirty(cfg);
         var d=Obj.Instantiate(attack);d.jsonKey=key;d.WorkshopTag=title;d.unitName=title;d.code="AH-16N";
         d.description="A compact two-seat scout and light assault helicopter. A short-range mast AESA and six helmet apertures supplement the chin sight. Each bench carries a rotary gun and two stations. Fit up to four AGM-48s underneath and two on the vertical tip rail. Supply pods open outboard. Under Cabin, choose Infantry Squad for insertion and extraction or Rescue basket to recover downed pilots. Raise the throttle to start the turbine and avionics.";
         d.mapIcon=Planform("Owl");
         d.aircraftParameters=cfg;d.unitPrefab=null;d.restRotation=V.zero;
-        d.length=7.51f;d.width=8.3f;d.height=3.14f;d.manpower=2;d.mass=1052;d.value=15f;
+        d.length=7.51f;d.width=8.3f;d.height=3.14f+shoeExtension;d.manpower=2;d.mass=1052;d.value=15f;
         d.damageTolerance=.88f;d.visibleRange=1830;d.impactTolerance=33;
         // Clean scout. The stock hardpoint code adds each mounted store once
         // per physical position. The stock clean Chicane and Ibis are .020 and .030.
         d.radarSize=.015f;
-        d.spawnOffset=new V(0,1.265f,0);
+        d.spawnOffset=new V(0,1.265f+shoeExtension,0);
         d.aircraftInfo=new AircraftInfo{emptyWeight=1052,maxWeight=2000,maxSpeed=378,stallSpeed=0,maneuverability=4.4f};
         Set(d,"typeIdentity.radar",.18f);
         def=Put(d,"Aircraft",key);
@@ -243,8 +249,9 @@ public static partial class LB {
         Assert(g.GetComponentsInChildren<AeroPart>(true).Length==25,"damage sections");
         Assert(g.GetComponentsInChildren<AeroPart>(true).Sum(p=>p.mass)==1052,"empty mass");
         var hulls=g.GetComponentsInChildren<AeroPart>(true).SelectMany(p=>p.GetComponents<MeshCollider>()).ToArray();
-        Assert(hulls.Length==45&&hulls.All(m=>m.convex&&m.sharedMesh&&m.sharedMesh.name.StartsWith("LB_Hull_")),"airframe collision hulls");
-        Assert(hulls.Count(c=>c.enabled)==41&&hulls.Count(c=>!c.enabled&&c.sharedMesh.name.StartsWith("LB_Hull_Tip"))==2&&hulls.Count(c=>!c.enabled&&c.sharedMesh.name.StartsWith("LB_Hull_Bench"))==2,"four removable contact surfaces");
+        Assert(hulls.Length==47&&hulls.All(m=>m.convex&&m.sharedMesh&&m.sharedMesh.name.StartsWith("LB_Hull_")),"airframe collision hulls");
+        Assert(hulls.Count(c=>c.enabled&&c.sharedMesh.name.StartsWith("LB_Hull_Cabin"))==5,"two door headers");
+        Assert(hulls.Count(c=>c.enabled)==43&&hulls.Count(c=>!c.enabled&&c.sharedMesh.name.StartsWith("LB_Hull_Tip"))==2&&hulls.Count(c=>!c.enabled&&c.sharedMesh.name.StartsWith("LB_Hull_Bench"))==2,"four removable contact surfaces");
         foreach(var a in g.GetComponentsInChildren<AeroPart>(true)){
             Assert(a.mass>0&&a.GetComponent<Collider>(),"collider and mass "+a.name);
             using(var ed=new SerializedObject(a))Assert(ed.FindProperty("impactDamage.threshold").floatValue>0,"impact threshold "+a.name);

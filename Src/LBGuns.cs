@@ -11,12 +11,16 @@ public static partial class LB {
     static WeaponMount[] scout,heavy;
     static Material flashMaterial;
     const int scoutBelt=800,heavyBelt=400;
+    // Owl-only WeaponInfo clone. Leave a small margin above the Linebreaker
+    // hull (175), well below the game's explosive 20 mm pod (400).
+    const float gauPierce=205f;
     static WeaponInfo RotaryInfo(bool gau){
         var info=Obj.Instantiate(Ref<WeaponInfo>(gau?"Gun12.7mm_Rotary":"Gun7.5mm"));
         info.weaponName=gau?"GAU-19 12.7 mm":"7.62 mm rotary gun";
         info.shortName=gau?"GAU-19":"7.62 ROTARY";
-        info.description=gau?"Three-barrel rotary gun on the inboard cradle. One red tracer every five rounds.":"Fixed six-barrel gun in the short inboard cradle.";
-        if(!gau)info.massPerRound=.024f;
+        info.description=gau?"Three-barrel rotary gun with an armor-piercing belt for light vehicles. One red tracer every five rounds.":"Fixed six-barrel gun in the short inboard cradle.";
+        if(gau)info.pierceDamage=gauPierce;
+        else info.massPerRound=.024f;
         info.weaponPrefab=null;info.useWeaponDoors=false;
         var icon=gau?"Gau19":"SixBarrel";
         info.weaponIcon=Planform(icon);
@@ -47,7 +51,7 @@ public static partial class LB {
         var mount=ScriptableObject.CreateInstance<WeaponMount>();
         mount.jsonKey=id;mount.info=info;mount.ammo=belt;
         mount.mountName=info.weaponName;
-        mount.description=gau?"Three-barrel 12.7 mm rotary gun. 400 rounds with red tracers. Raise gear to arm.":
+        mount.description=gau?"Three-barrel 12.7 mm rotary gun. 400 armor-piercing rounds with red tracers. Raise gear to arm.":
             "Independent inboard gun with an 800-round belt. Raise gear to arm.";
         mount.GearSafety=true;mount.GroundSafety=true;mount.sortWeapons=false;
         mount.colorable=false;mount.emptyCost=gau?.012f:.0065f;mount.emptyMass=gau?48f:22f;

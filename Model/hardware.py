@@ -35,8 +35,8 @@ for s in (-1,1):
         ux=s*1.432
         if adapter=='HangerRocket':
             for d in [-1,1]:
-                box('Lug socket',(ux,-.029+d*.193,.797),(.095,.109,.04),'Parker',.005)
-                rod('Clevis pin',(ux-.051,-.029+d*.18,.801),(ux+.051,-.029+d*.18,.801),.007,'Titanium',12)
+                box('Lug socket',(ux,-.052+d*.193,.797),(.095,.109,.04),'Parker',.005)
+                rod('Clevis pin',(ux-.051,-.052+d*.18,.801),(ux+.051,-.052+d*.18,.801),.007,'Titanium',12)
         else:
             for d in [-1,1]:
                 box('Twin rail coupling',(ux,-.052+d*.126,.804),(.296,.044,.023),'Gunmetal',.003)
@@ -117,7 +117,7 @@ for s in (-1,1):
     rod('Gimbal bearing',(s*.136,ct,ch),(s*.14,ct,ch),.026,'Titanium',18,.024,.001)
 part('OpticalBall',(0,ct,ch),'Gimbal')
 for s in (-1,1):
-    rod('Trunnion',(s*.099,ct,ch),(s*.10698,ct,ch),.016,'Titanium',16)
+    rod('Trunnion',(s*.099,ct,ch),(s*.108,ct,ch),.016,'Titanium',16)
 def band(n,dims,m):
     return rings(n,[[(r*cos(a),ct+y,ch+r*sin(a)) for a in span(0,2*pi,36)[:-1]] for y,r in dims],m)
 band('Sensor sphere',[(.104*cos(t),.104*sin(t)) for t in span(.018,2.32,22)],'Panel')
@@ -126,7 +126,7 @@ lenses=[(-.027,.011,.037),(.035,.018,.0235),(.022,-.032,.015)]
 for x,h,r in lenses:
     z=h+ch
     rod('Lens barrel',(x,ct-.079,z),(x,ct-.092,z),r,'Parker',24,r*.96,.002)
-    rod('Light trap',(x,ct-.093,z),(x,ct-.094,z),r*.85,'Dark',22)
+    rod('Light trap',(x,ct-.091,z),(x,ct-.094,z),r*.85,'Dark',22)
     oval('Objective',(x,ct-.094,z),(r*.75,r*.16,r*.75),'LensBlue',24,9)
     dimring('Lens lock ring',(x,ct-.094,z),(0,1,0),r*.89,.0018,'Titanium',22)
     dimring('Optic baffle',(x,ct-.097,z),(0,1,0),r*.68,.001,'Optics',18)

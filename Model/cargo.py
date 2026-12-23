@@ -45,7 +45,7 @@ for s in (-1,1):
     tube('Tie handle',[bay.p(-x*s,z,y) for x,y,z in [(.589,-.087,.358),(.639,-.088,.306),(.647,-.078,.301),(.647,.078,.301),(.639,.088,.306),(.589,.087,.358)]],.004,'Titanium',7)
     for f in (-1,1):
         rod('Isolation foot',(s*.539,-.156+f*.097,.853),(s*.539,-.156+f*.097,.914),.022,'Rubber',9)
-        p=bay.p(-.492*s,.097,f*.101)
+        p=bay.p(-.492*s,.097,f*.091)
         tube('Equipment loom',[p,p+V((0,.028*f,-.025)),p+V((0,.047*f,-.092)),p+V((.028*s,.076*f,-.147)),p+V((.061*s,.095*f,-.157))],.006,'Parker',8)
     # Aft packs have tapered surfaces. Webbing follows their profile and terminates in a tie-down.
     def bayWall(y,z,w):return V((s*w,y+.067*(z-.85),z))
@@ -71,7 +71,13 @@ for s in (-1,1):
     part('Cabin')
     # Cabin ceiling attachment and the visible part of the transmission cover.
     rod('Tie-down socket',(.578*s,.48,1.837),(.632*s,.48,1.837),.026,'Parker',12)
+    part('MissionRack')
     beam('Upper track',(.32*s,-.303,1.964),(.389*s,.404,1.952),.042,.022,'Gunmetal')
+    part('Cabin')
+    # These fixtures must remain supported with the mission rack removed.
+    beam('Headset carrier',(s*.304,-.291,1.895),(s*.309,-.270,2.188),.056,.035,'Parker',.005)
+    rod('Headset jack',(s*.201,-.330,1.964),(s*.289,-.287,1.974),.013,'Gunmetal',10)
+    beam('Rear rack seat',(s*.383,.344,1.950),(s*.383,.344,2.030),.045,.035,'Gunmetal',.003)
     box('Ceiling connector',(.283*s,-.317,1.834),(.176,.096,.18),'Gunmetal',.008,(-12,0,0))
     for i in range(4):
         box('Circuit protector',(s*.273+(i-1.5)*.032,-.366,1.838),(.015,.016,.053),'Parker',.001,(-12,0,0))

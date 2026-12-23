@@ -25,10 +25,15 @@ namespace AH16N {
             float amount=Blend((m.draw-.19f)/.79f);
             float rock=Sin(m.walk*PI*2)*m.run;
             float forward=.027f*rock-.026f*m.kneel;
-            V home=centre+back*new V(s*(.232f+.085f*seated),.189f+.049f*seated+.012f*rock,-.19f+.062f*seated+forward);
+            // Stow the two forward tubes below the pilot's side sightline.
+            // Blend back to the shoulder harness on the existing exit curve.
+            float door=(m.idx==0||m.idx==3)?seated:0f;
+            V home=centre+back*new V(s*(.232f+.117f*seated+.085f*m.tubeClear),
+                .189f+.049f*seated+.012f*rock-.19f*door,-.19f+.062f*seated+forward+.165f*m.tubeSwing);
             // Rotate toward the outside first. Both caps clear the helmet and
             // the shooter's rifle remains slung on the front of the vest.
-            Q rack=back*Q.AngleAxis(s*(6+rock*3-4*m.kneel),V.forward)*Q.Euler(-89+11*m.kneel,0,1);
+            Q rack=back*Q.AngleAxis(s*(6+rock*3-4*m.kneel+7*m.tubeClear),V.forward)
+                *Q.Euler(-89+11*m.kneel-39*m.tubeSwing,0,1);
             V shoulder=poseP[s>0?10:4];
             V at=shoulder+new V(.047f*s,.123f,.114f);
             Q aim=m.sight.sqrMagnitude>.25f?Q.LookRotation(m.sight,m.vertical.sqrMagnitude>.5f?m.vertical:V.up):Q.identity;

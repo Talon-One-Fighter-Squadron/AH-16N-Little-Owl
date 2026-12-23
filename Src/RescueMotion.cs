@@ -28,21 +28,25 @@ namespace AH16N {
             V l=j>1?Speed(k[j-2],a,b):V.zero,r=j<n?Speed(a,b,k[j+1]):V.zero;
             return V.LerpUnclamped(a.p,b.p,u*u*(3-2*u))+span*u*(1-u)*((1-u)*l-u*r);
         }
-        // Head-up breaststroke. Hands travel together, below the chin.
-        // Each wrist follows its shoulder, not the pelvis. The knees fold
-        // only after the pull begins, followed by a sweep and a long glide.
+        // Head-up breaststroke. X and Z follow the shoulder. Y is a depth
+        // below the local surface, so a breath doesn't lift the hands clear.
+        // Leave a quiet glide across the end of each cycle.
         static readonly Key[] scull={
-            new Key(0,-.064f,-.079f,.425f),new Key(.14f,.036f,-.105f,.417f),
-            new Key(.28f,.231f,-.146f,.304f),new Key(.38f,.232f,-.206f,.128f),
-            new Key(.49f,.069f,-.23f,.112f),new Key(.575f,-.086f,-.18f,.179f),
-            new Key(.715f,-.111f,-.109f,.347f),new Key(.83f,-.081f,-.073f,.421f),
-            new Key(1,-.064f,-.079f,.425f)};
+            new Key(0,-.071f,-.041f,.416f),new Key(.10f,-.023f,-.047f,.414f),
+            new Key(.23f,.148f,-.073f,.365f),new Key(.32f,.216f,-.113f,.266f),
+            new Key(.405f,.163f,-.144f,.178f),new Key(.515f,-.036f,-.115f,.168f),
+            new Key(.605f,-.071f,-.071f,.238f),new Key(.735f,-.074f,-.045f,.379f),
+            new Key(.846f,-.071f,-.041f,.416f),new Key(1,-.071f,-.041f,.416f)};
+        // The heels recover after the hands start the pull, then fan out
+        // and come together behind the hips as the arms extend.
         static readonly Key[] frog={
-            new Key(0,.103f,-.21f,-.791f),new Key(.28f,.115f,-.266f,-.757f),
-            new Key(.43f,.16f,-.174f,-.636f),new Key(.535f,.214f,-.081f,-.435f),
-            new Key(.615f,.335f,-.123f,-.469f),new Key(.71f,.362f,-.226f,-.688f),
-            new Key(.835f,.155f,-.255f,-.774f),new Key(.93f,.107f,-.211f,-.791f),
-            new Key(1,.103f,-.21f,-.791f)};
+            new Key(0,.108f,-.184f,-.789f),new Key(.21f,.112f,-.21f,-.778f),
+            new Key(.348f,.13f,-.204f,-.728f),new Key(.492f,.184f,-.113f,-.53f),
+            new Key(.562f,.226f,-.091f,-.487f),new Key(.665f,.341f,-.172f,-.577f),
+            new Key(.751f,.284f,-.228f,-.725f),new Key(.88f,.122f,-.19f,-.785f),
+            new Key(1,.108f,-.184f,-.789f)};
+        float turnSpeed,strokeSpeed;
+        const float TreadRate=2.91f;
         internal Transform LeftWrist=>arms[0]?.Wrist;
         internal Transform RightWrist=>arms[1]?.Wrist;
         internal Transform Pelvis=>hip;

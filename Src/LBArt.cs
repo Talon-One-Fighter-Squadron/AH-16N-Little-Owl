@@ -70,7 +70,7 @@ public static partial class LB {
             AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
         }
         var im=(TextureImporter)AssetImporter.GetAtPath(path);
-        bool paint=name=="Skin"||name=="Wear"||name=="Etch";
+        bool paint=name=="Skin"||name=="Wear"||name=="Etch"||name=="OwlTemperate"||name=="OwlMesa";
         im.sRGBTexture=name!="Surface"&&name!="Microfinish"&&name!="Wear"&&name!="Etch"&&name!="Crazing";
         im.isReadable=false;
         im.textureType=(name=="Surface"||name=="Etch")?TextureImporterType.NormalMap:TextureImporterType.Default;
@@ -99,7 +99,7 @@ public static partial class LB {
     static Material Paint(string id,Color rgb,float metal,float rough,float glow,float glass,int coating){
         var screen=new[]{"PFD","PowerPage","RadioLED","Tactical","HoverPage"}.Contains(id);
         bool scale=id=="DialPrint"||id=="DialHand";
-        bool print=id=="Ink"||id=="DeckInk"||scale;
+        bool print=id=="Ink"||id=="DeckInk"||id=="Insignia"||scale;
         var paint=print?AssetDatabase.LoadAssetAtPath<Shader>(folder+"Finish/Markings.shader"):glass>0?AssetDatabase.LoadAssetAtPath<Shader>(folder+"Finish/Windscreen.shader"):screen?AssetDatabase.LoadAssetAtPath<Shader>(folder+"Finish/Scope.shader"):lit;
         Assert(paint,"Missing material basis "+id);
         var m=new Material(paint);
@@ -129,7 +129,11 @@ public static partial class LB {
             }else{
                 m.SetTexture("_BaseMap",Tex("Legend"));rgb=Color.white;m.renderQueue=2976;
             }
-            m.SetFloat("_Cabin",id=="Ink"?0:1);
+            m.SetFloat("_Cabin",id=="Ink"||id=="Insignia"?0:1);
+            if(id=="Insignia"){
+                // Filled by the installed faction's sprite at selection time.
+                m.SetTexture("_BaseMap",null);m.SetFloat("_Badge",1);rgb=Color.clear;
+            }
         }
         if(glass>0){
             m.SetTexture("_Crazing",Tex("Crazing"));
@@ -163,6 +167,24 @@ public static partial class LB {
         paint.SetFloat("_Metallic",.48f);paint.SetFloat("_Smoothness",.52f);
         paint.SetTexture("_BaseMap",Put(strip,"Rotor","Rotor paint"));mats["Blade"]=Put(paint,"Rotor","Rotor lacquer","mat");
     }
+    const float shoeExtension=.030f;
+    // Keep the wear strips, saddles and rail hull rigid. Only the legs
+    // between the fixed belly sockets and their saddles change length.
+    static void FitRunner(string id,Art art,V[] verts,V[] normals){
+        bool hull=id.StartsWith("Hull_Skid",StringComparison.Ordinal);
+        bool leg=id=="StrutsL"||id=="StrutsR"||(hull&&!id.EndsWith("_0",StringComparison.Ordinal));
+        if(!leg&&!hull&&id!="SkidL"&&id!="SkidR")return;
+        if(leg){
+            const float socket=-.526f;
+            float scale=1+shoeExtension/(hull?.572f:.617f);
+            for(int j=0;j<verts.Length;j++){
+                float y=verts[j].y+art.pivot.y;
+                verts[j].y+=shoeExtension+(y-socket)*(scale-1);
+                normals[j].y/=scale;normals[j].Normalize();
+            }
+        }
+        art.pivot-=V.up*shoeExtension;
+    }
     static void ReadMeshes(){
         parts.Clear();mats.Clear();images.Clear();palette.Clear();
         lit=AssetDatabase.LoadAssetAtPath<Shader>("Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader");
@@ -178,11 +200,13 @@ public static partial class LB {
                 mats[id]=Paint(id,rgb,metal,rough,glow,glass,finish);
             }
             Blur();
+            mats["Insignia"]=Paint("Insignia",Color.white,0,.65f,0,0,0);
             count=r.ReadInt32();
             for(int k=0;k<count;k++){
                 string id=Str(r);var art=new Art{pivot=Point(r)};
                 int nv=r.ReadInt32();var verts=new V[nv];var normals=new V[nv];var uv=new Vector2[nv];
                 for(int j=0;j<nv;j++){verts[j]=Point(r);normals[j]=Point(r);uv[j]=new Vector2(r.ReadSingle(),r.ReadSingle());}
+                FitRunner(id,art,verts,normals);
                 bool rotor=id.StartsWith("Segment")||id=="TailRotor";
                 bool separate=id.StartsWith("Sweep")||id=="TailSweep"||rotor||id.Contains("Light")||id.StartsWith("Cargo")||id.StartsWith("Hanger")||id=="Tactical"||id=="PFD"||id=="PowerPage"||id=="RadioLED"||id=="HoverPage"||id.StartsWith("Pointer")||id.StartsWith("Pedal")||id.StartsWith("Cyclic")||id.StartsWith("Collective");
                 for(int d=0;d<2;d++) {
@@ -197,11 +221,15 @@ public static partial class LB {
                         triangles.Add(ids);mm.Add(mats[mat]);
                     }
                     if(d==1&&(ns==0||separate||triangles.Sum(t=>t.Length)>art.mesh.triangles.Length*.84f))continue;
+                    if(id=="Boom"){
+                        if(d==0)BadgeSheet(art.pivot,ref verts,ref normals,ref uv);
+                        triangles.Add(BadgeIndices(verts.Length-2*3*21));mm.Add(mats["Insignia"]);
+                    }
                     if(rotor){triangles=new List<int[]>{triangles.SelectMany(t=>t).ToArray()};mm=new List<Material>{mats["Blade"]};}
                     var mesh=new Mesh();
-                    if(nv>=65535)mesh.indexFormat=IndexFormat.UInt32;
+                    if(verts.Length>=65535)mesh.indexFormat=IndexFormat.UInt32;
                     if(d==1){
-                        var ids=triangles.SelectMany(t=>t).Distinct().ToArray(); int[] remap=new int[nv];
+                        var ids=triangles.SelectMany(t=>t).Distinct().ToArray(); int[] remap=new int[verts.Length];
                         for(int j=0;j<ids.Length;j++)remap[ids[j]]=j;
                         mesh.vertices=ids.Select(i=>verts[i]).ToArray();mesh.normals=ids.Select(i=>normals[i]).ToArray();mesh.uv=ids.Select(i=>uv[i]).ToArray();
                         foreach(var ar in triangles)for(int j=0;j<ar.Length;j++)ar[j]=remap[ar[j]];

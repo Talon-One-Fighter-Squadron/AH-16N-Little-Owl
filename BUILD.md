@@ -29,7 +29,7 @@ This produces `Mods\LittleOwl.dll`. It references the local managed assemblies w
 
 ### 2. Aircraft art
 
-Skip this step to use the supplied geometry. To regenerate the editable scene, use Blender 5.3.1. This rewrites the model export, so keep hand edits to generated files separately.
+Skip this step to use the supplied geometry. To regenerate the editable scene, use Blender 5.3.1 and Python 3 with NumPy on PATH. The script runs the livery UV pass once on the fresh export. This rewrites the model export, so keep hand edits to generated files separately.
 
 ```powershell
 .\Build-Airframe.ps1 -BlenderPath 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -Preview
@@ -63,3 +63,17 @@ hoist, run this from the checkout before building the plugin.
 
 Keep the new Cabin definitions and the matching plugin together.
 The installed game provides downed pilots and infantry at runtime.
+
+### APKWS and liveries
+
+The plugin embeds the ten-tube pod and rocket artwork from `Baked/OwlHydra.bytes`. To edit it, run the following from the checkout. The first command regenerates the paint maps with NumPy and Pillow and can be skipped to keep the supplied maps.
+
+```powershell
+python Model/APKWS/hydra_paint.py
+blender --background --factory-startup --python-exit-code 1 --python Model/APKWS/hydra_art.py -- --draft
+Copy-Item -LiteralPath Model/APKWS/OwlHydra.bytes -Destination Baked/OwlHydra.bytes
+```
+
+Rebuild the companion plugin to pick up the new resource. The Blender scene stays in `Model/APKWS`.
+
+The airframe uses 4096 x 4096 maps with separate halves for each side. Use the supplied maps, or run `python Paint/patterns.py` with Pillow, NumPy, OpenCV and the Windows Bahnschrift font to regenerate the two faction finishes. Rebuild the blueprint after changing the aircraft maps. The supplied Aircraft.bin already has the livery UVs. Run the UV step only on fresh Blender exports.

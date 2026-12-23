@@ -1,14 +1,26 @@
 # AH-16N Little Owl
 
+![AH-16N Little Owl in flight](Guides/AH-16N-Little-Owl-Thumbnail.jpg)
+
 A $15 million scout, transport and rescue helicopter for **Nuclear Option**. Choose 7.62 mm or GAU-19 rotary guns alongside four store stations, carry two supply pods, or deploy an eight-person squad on foot or by fast rope.
 
 [Public releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
 
+[Download v1.0.8.15](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.8.15/AH-16N-Little-Owl-v1.0.8.15.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
+
+**Updating?** Close the game and move the old Little Owl folder outside BepInEx. Replace both files, including the blueprint with the 1.0.6 filename.
+
+## New in v1.0.8.15 · APKWS and squad recovery
+
+The Little Owl can now carry **20 APKWS rockets** in two ten-tube pods. Equip **APKWS x10 (laser)** on the main pylons. You can keep the 7.62 mm or GAU-19 guns and fit twin IRM-S1, AGM-48 or Eyeball racks on the tips.
+
+- **Guided fire** — Select targets, bring them inside the sight ring and hold **Fire**. The HUD counts up to two launch-ready targets with a clear line of sight. The guided minimum is **300 m**. Sweep across the group to pick up new targets. Heavy tanks can receive a second rocket.
+- **Manual fire** — Clear your targets, release **Fire** and press it again when **MANUAL** appears. Losing a target while holding the trigger pauses fire.
+- **Squad recovery** — After a ground deployment, stay parked near your squad while your side captures the base. Survivors return to the helicopter automatically.
+- **Airframe and equipment** — Choose BDF Temperate, PALA Red Mesa or Graphite. The Owl now carries 60 flares. This update also revises the canopy and crew seating, improves skid contact on rooftops and uneven surfaces, and adds protection against small-arms fire.
+- **Guns and rescue** — The GAU-19 gets an armor-piercing belt for light vehicles. Downed pilots use a smoother swim stroke and reach for the basket one hand at a time.
+
 ## New in v1.0.7.4 · Performance and rescue
-
-[Download the aircraft ZIP](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.7.4/AH-16N-Little-Owl-v1.0.7.4.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
-
-**Updating from an earlier build?** Close the game, move the old Little Owl folder outside BepInEx and replace both files. The updated blueprint keeps its 1.0.6 filename.
 
 - The cockpit reuses unchanged radar and targeting graphics while live contacts and camera feeds continue updating. Screen resolution, refresh intervals and flight settings are unchanged.
 - Crash damage reuses geometry buffers and limits repeated collision checks to overlapping debris. The rescue cable, rotors and infantry also do less repeated work.
@@ -74,7 +86,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract **AH-16N-Little-Owl-v1.0.7.4.zip** into the game folder and merge the `BepInEx` folders.
+4. With the game closed, extract **AH-16N-Little-Owl-v1.0.8.15.zip** into the game folder and merge the `BepInEx` folders.
 
 Keep the two aircraft files together.
 

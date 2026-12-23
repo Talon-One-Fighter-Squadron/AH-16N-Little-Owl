@@ -88,10 +88,13 @@ namespace AH16N {
                 sheet.vertices=points;sheet.uv=lookup;sheet.RecalculateBounds();
             }
             internal void Lift(Transform leaf,Transform hub,float span,float rpm){
-                if(span<.025f||!view){Hide();return;}
+                if(!view||!leaf||!hub||!Finite(span)||span<.025f||!Finite(rpm)||rpm<=0f){Hide();return;}
                 // Keep native flap and azimuth. Pitch rotates the airfoil
                 // itself, but must never roll the whole exposure like a sail.
-                view.transform.rotation=Q.LookRotation(leaf.forward,hub.up);
+                V forward=leaf.forward,up=hub.up;
+                float basis=V.Cross(forward,up).sqrMagnitude;
+                if(!Finite(basis)||basis<1e-8f){Hide();return;}
+                view.transform.rotation=Q.LookRotation(forward,up);
                 view.enabled=true;
                 float arc=Min(1.11f,rpm*(2f*PI/(60f*64f)));
                 if(Abs(arc-oldArc)<.0025f&&lengths[0]==span)return;
@@ -110,11 +113,17 @@ namespace AH16N {
                 Submit();
             }
             internal void Fan(TailVane[] leaves,float rpm){
-                if(!view)return;
-                view.enabled=true;
+                if(!view||leaves==null||leaves.Length<4||!Finite(rpm)||rpm<=0f){Hide();return;}
                 float arc=Min(PI,rpm*(2f*PI/(60f*108f)));
                 bool dirty=Abs(oldArc-arc)>=.005f;
-                for(int i=0;i<4;i++)if(lengths[i]!=(leaves[i]?leaves[i].reach:0))dirty=true;
+                for(int i=0;i<4;i++){
+                    var leaf=leaves[i];
+                    if(leaf&&(!Finite(leaf.reach)||!Finite(leaf.shift)||!Finite(leaf.axis.sqrMagnitude))){
+                        Hide();return;
+                    }
+                    if(lengths[i]!=(leaf?leaf.reach:0))dirty=true;
+                }
+                view.enabled=true;
                 if(!dirty)return;
                 oldArc=arc;
                 for(int i=0;i<4;i++){

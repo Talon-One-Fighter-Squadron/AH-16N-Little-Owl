@@ -44,6 +44,9 @@ def build_hulls():
     hullmesh('Nose',[(s*x,y,z) for s in sides for x,y,z in [(.46,-1.385,1.467),(.459,-1.39,1.153),(.477,-1.152,1.518),(.438,-1.082,1.122),(.223,-.664,.88),(.195,-1.34,.81)]],1)
     hullmesh('Gimbal',tubepts((0,-1.84,.337),(0,-1.84,.56),.088,.13)+tubepts((0,-1.84,.561),(0,-1.84,.678),.098,.11))
     for s,side in [(1,'L'),(-1,'R')]:
+        # Separate left and right skins so a convex chord doesn't bridge the helmet space.
+        hullmesh('Cabin',[brow(t,v,s,d) for t in (0,.18,.34,.5,.66,.82,1)
+                 for v in (0,.5,1) for d in (-.004,-.017)],3 if s>0 else 4)
         # Upper and lower curved glazing separately. A single convex enclosure would
         # put a false hit surface across the open doorway and the pilot's knees.
         hullmesh('Bow'+side,[skin(-1.973+(edge(a)+1.973)*u,a,s,.008) for u in (0,.13,.34,.57,.82,1) for a in (0,18,30,42,55,71,83)])

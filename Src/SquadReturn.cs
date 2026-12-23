@@ -23,6 +23,8 @@ namespace AH16N {
         Passenger[] roster;
         float clearTime,landTime,queryAt,allowNext,noticeUntil;
         bool canCollect,collecting,interrupted;
+        FactionHQ watching;
+        Airbase regroup;
         GlobalPosition landingPad;
         Q landingFacing;
         int parkedCount;
@@ -50,12 +52,36 @@ namespace AH16N {
             for(int i=0;i<8;i++)retrySeat[i]=0;
         }
         void EndRoster(){
+            ForgetCapture();
             if(roster!=null)foreach(var p in roster)if(p.outside)p.outside.StandDown();
             roster=null;collecting=canCollect=false;noticeUntil=0;
         }
-        void ArmAfterDeparture(){
+        void ForgetCapture(){
+            if(watching)watching.onAirbaseAdded-=CapturedHere;
+            watching=null;regroup=null;
+        }
+        // Listen only while this kit has a ground deployment. No world
+        // search, capture polling, or reaction to an already friendly pad.
+        void ArmAfterDeparture(bool grounded){
+            ForgetCapture();
             canCollect=interrupted=false;
             clearTime=landTime=noticeUntil=0;
+            if(grounded&&air.NetworkHQ){
+                watching=air.NetworkHQ;
+                watching.onAirbaseAdded+=CapturedHere;
+            }
+        }
+        static bool InField(Airbase field,V at){
+            if(!field||!field.center||field.SavedAirbase==null)return false;
+            float radius=((ICapturable)field).CaptureRange;
+            return radius>0&&(at-field.center.position).sqrMagnitude<=radius*radius;
+        }
+        void CapturedHere(Airbase field){
+            if(!this||!isActiveAndEnabled||!watching||!field||field.CurrentHQ!=watching||
+                !CanBoard||air.NetworkHQ!=watching||!InField(field,transform.position))return;
+            // A capture can finish mid-dismount. Defer boarding until the
+            // exit animation, post assignments and normal lockout finish.
+            regroup=field;
         }
         void RefreshPassengers(){
             // The pilot may have switched stations, or the game may have
@@ -122,13 +148,27 @@ namespace AH16N {
             if(roster==null)return;
             if(!deck&&air)deck=air.GetComponent<FlightDeck>();
             if(!ValidKit||!deck){
+                if(watching)ForgetCapture();
                 if(collecting)StopPickup(true);
                 return;
             }
             float now=Time.time;
             dt=Min(.1f,dt);
-            // The same landing that put them down must never recall them.
-            // Wait for both skids clear and sustained climb after lines stow.
+            if(watching&&deck.RailsDown==0&&air.radarAlt>1.8f)ForgetCapture();
+            if(regroup){
+                var field=regroup;
+                ForgetCapture();
+                if(CanBoard&&air.NetworkHQ&&field.CurrentHQ==air.NetworkHQ&&InField(field,transform.position)){
+                    foreach(var p in roster){
+                        if(!p.OnFoot||!Owns(p.outside)||!CloseEnough(p.outside)||
+                            !InField(field,p.outside.transform.position))continue;
+                        canCollect=true;
+                        LittleOwl.Log.LogInfo("Local base captured, calling squad back to the parked Owl");
+                        break;
+                    }
+                }
+            }
+            // Without a local capture, a fresh landing is required.
             if(!collecting&&!canCollect){
                 if(deck.RailsDown==0&&air.radarAlt>1.8f&&Extractable>0)clearTime+=dt;
                 else clearTime=0;

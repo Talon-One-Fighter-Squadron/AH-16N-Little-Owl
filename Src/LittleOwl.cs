@@ -7,7 +7,8 @@ using UnityEngine;
 using NuclearOption.PhysicalHUD;
 
 namespace AH16N {
-    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.7.4")]
+    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.8.15")]
+    [BepInDependency("com.nikkorap.blueprinter",BepInDependency.DependencyFlags.SoftDependency)]
     public sealed partial class LittleOwl:BaseUnityPlugin {
         const string Id="local.littleowl.flightdeck";
         public const string Key="AH16N_LittleOwl";
@@ -31,12 +32,14 @@ namespace AH16N {
                 new ConfigDescription("Smoothing time in milliseconds for small collective movements. Big steps and both stops stay immediate. Zero turns it off.",
                     new AcceptableValueRange<int>(0,70)));
             patches=new Harmony(Id);
+            Hydra.Install(patches);
             Patch(typeof(UnitRegistry),"RegisterUnit",nameof(PilotRegistered),true);
             Patch(typeof(UnitRegistry),"Clear",nameof(ForgetPilots),true);
             UnitRegistry.onUnitDisabled+=PilotRemoved;
             if(UnitRegistry.allUnits!=null)foreach(var u in UnitRegistry.allUnits)PilotRegistered(u);
             Patch(typeof(Rewired.InputManager_Base),"Awake",nameof(Controls));
             Patch(typeof(Aircraft),"Awake",nameof(OnAirframe),true);
+            Patch(typeof(LiveryBehaviour),"SetLivery",nameof(ApplyFinish),true);
             Patch(typeof(Aircraft),"FilterInputs",nameof(PilotResponse));
             RotorInflow.Install(patches,Logger);
             RotorBalance.Install(patches,Logger);
@@ -58,6 +61,7 @@ namespace AH16N {
             Patch(typeof(MountedTroops),"AttachToHardpoint",nameof(SquadBalance),true);
             Patch(typeof(Weapon),"GetFullAmmo",nameof(TeamSeats),true);
             Patch(typeof(LandingGear),"LandingGear_OnSetGear",nameof(FixedSkids));
+            Patch(typeof(FlareEjector),"Awake",nameof(LoadFlares));
             Patch(typeof(FlareEjector),"Fire",nameof(PopPair));
             Patch(typeof(FlareEjector),"Update",nameof(FlapMotion));
             Patch(typeof(NavLights),"SetState",nameof(Blackout));
@@ -72,7 +76,7 @@ namespace AH16N {
         }
         void OnDestroy(){
             UnitRegistry.onUnitDisabled-=PilotRemoved;
-            ForgetPilots();patches?.UnpatchSelf();BasketArt.Release();
+            ForgetPilots();patches?.UnpatchSelf();BasketArt.Release();Hydra.Release();
         }
         void Patch(Type type,string method,string callback,bool after=false){
             var target=AccessTools.Method(type,method);

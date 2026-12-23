@@ -49,7 +49,7 @@ namespace AH16N {
             internal GlobalPosition floor;
             internal V up;
             internal Q face;
-            internal float time,phase,gait;
+            internal float time,phase,gait,stroke;
         }
         Walk last,walk;
         V walkingVelocity;
@@ -169,9 +169,14 @@ namespace AH16N {
             // Inside a short stride a moving basket may require backing up.
             V inward=Flat(rot*V.right)*-side;
             float heading=LerpAngle(Atan2(inward.x,inward.z)*Rad2Deg,Atan2(line.x,line.z)*Rad2Deg,Ease(gap,.17f,.67f));
-            walk.face=Q.RotateTowards(walk.face,Q.Euler(0,heading,0),dt*(Water?125:214));
+            if(Water){
+                float yaw=SmoothDampAngle(walk.face.eulerAngles.y,heading,ref turnSpeed,.215f,131,dt);
+                walk.face=Q.Euler(0,yaw,0);
+            }else walk.face=Q.RotateTowards(walk.face,Q.Euler(0,heading,0),dt*214);
             float alignment=V.Dot(walk.face*V.forward,line);
-            float kick=1+.176f*Cos(walk.phase-4.81f)+.078f*Cos(2*walk.phase-3.14f);
+            // Two speed pulses per stroke. The arm pull is gentler than the
+            // kick, with momentum carrying the pilot through the glide.
+            float kick=Water?1+walk.stroke*(.135f*Cos(walk.phase-4.86f)+.15f*Cos(2*walk.phase-3.48f)):1;
             float target=(Water?.8f*kick:1.56f)*Ease(gap,-.04f,.64f);
             target*=Lerp(Lerp(.56f,1,Clamp01(alignment)),InverseLerp(-.14f,.82f,alignment),Ease(gap,.49f,.76f));
             step=MoveTowards(step,target,dt*(Water?1.23f:3.5f));
@@ -182,7 +187,13 @@ namespace AH16N {
             walk.up=V.Slerp(walk.up,n,dt*9);
             walk.floor=newpos.ToGlobalPosition();
             walkingVelocity=line*(dist/Max(dt,.0001f));
-            walk.phase+=Water?dt*3.75f:dist*(2*PI/1.28f)*(alignment<-.1f?-1:1);
+            if(Water){
+                // Scull in place until facing the basket. Begin braking
+                // before reaching for the rail, even with a moving basket.
+                float drive=Ease(step*alignment,.08f,.56f)*Ease(gap,.36f,1.48f);
+                walk.stroke=SmoothDamp(walk.stroke,drive,ref strokeSpeed,.235f,4f,dt);
+                walk.phase+=dt*Lerp(TreadRate,3.62f,walk.stroke);
+            }else walk.phase+=dist*(2*PI/1.28f)*(alignment<-.1f?-1:1);
             walk.gait=MoveTowards(walk.gait,Clamp01(step/(Water?.85f:1.3f)),dt*3.5f);
             AtSide=Flat(goal-newpos).sqrMagnitude<.085f*.085f&&step<.23f&&
                 V.Dot(walk.face*V.forward,inward.normalized)>.92f&&walk.time>.42f;
@@ -201,14 +212,28 @@ namespace AH16N {
             V here=V.Lerp(last.floor.ToLocalPosition(),walk.floor.ToLocalPosition(),f);
             V up=V.Slerp(last.up,walk.up,f);
             Q face=Q.Slerp(last.face,walk.face,f);
-            float phase=Lerp(last.phase,walk.phase,f);
+            if(Water&&u>0&&u<.79f){
+                // A turn can still have momentum on first contact. Bring
+                // the chest square to the rail with the incoming yaw rate.
+                const float settle=.17f;
+                float t=Clamp01(u/settle);
+                float angle=V.SignedAngle(face*V.forward,Flat(box.right)*-side,V.up);
+                float yaw=angle*t*t*(3-2*t)+turnSpeed*(settle*SeatTime)*t*(1-t)*(1-t);
+                face=Q.Euler(0,yaw,0)*face;
+            }
+            // Advance stops at the rail. Carry its clock into the first
+            // part of boarding until the feet actually leave the water.
+            float phase=Lerp(last.phase,walk.phase,f)+(Water?u*SeatTime*TreadRate:0);
             float gait=Lerp(last.gait,walk.gait,f)*(1-Ease(u,0,.19f));
             float blend=Max(Ease(Lerp(last.time,walk.time,f),0,.51f),Ease(u,0,.2f));
             float distance=Flat(Edge(box.position,box.rotation,side)-here).magnitude;
             float cycle=Repeat(phase/(2*PI),1);
-            float stroke=Water?Ease(distance,.13f,.94f)*Ease(Lerp(last.time,walk.time,f),0,.61f)*(1-Ease(u,0,.08f)):0;
-            float catchRail=Water?Max(1-Ease(distance,.075f,.475f),Ease(u,0,.13f)):Ease(u,.015f,.235f);
-            float pull=Ease(cycle,.16f,.42f)*(1-Ease(cycle,.44f,.74f));
+            float stroke=Water?Lerp(last.stroke,walk.stroke,f)*(1-Ease(u,0,.115f)):0;
+            // A pilot already beside the basket may still be facing away.
+            // Finish the turn before extending either arm toward the rail.
+            float catchRail=Water?Ease(V.Dot(face*V.forward,box.right)*-side,.38f,.91f):Ease(u,.015f,.235f);
+            if(Water&&u>0)catchRail=Lerp(catchRail,1,Ease(u,0,.09f));
+            float pull=Ease(cycle,.12f,.445f)*(1-Ease(cycle,.445f,.8f));
             float stand=Ease(u,.082f,.36f),enter=Ease(u,.284f,.83f),seated=Ease(u,.343f,.591f);
             float lean=Ease(u,.018f,.19f)*(1-Ease(u,.198f,.368f));
             float turn=Ease(exit,.025f,.284f),stepIn=Ease(exit,0,.064f);
@@ -219,7 +244,7 @@ namespace AH16N {
             aboard=Ease(u,.21f,.69f);
             // The torso remains in the water while treading. Reach the rail
             // before pulling up, without straightening through the float.
-            float rise=Water?-.283f+(.12f+.054f*pull)*stroke+.022f*Cos(phase):.865f+.036f*gait*Cos(phase*2);
+            float rise=Water?Lerp(-.348f+.014f*Sin(phase),-.21f+.024f*pull,stroke):.865f+.036f*gait*Cos(phase*2);
             V approach=here+V.up*rise;
             V seat=box.TransformPoint(new V(0,.184f,-.205f));
             V railSide=box.TransformPoint(new V(.446f*side,.434f,-.058f));
@@ -233,15 +258,19 @@ namespace AH16N {
             // Send the legs through the low side first. Lean away from the
             // fixed spreader until the helmet is beneath the crossbar.
             float tuck=Ease(u,.18f,.35f)*(1-Ease(u,.46f,.604f));
-            float pitch=Lerp(Water?16+stroke*(52-11*pull):7,6,seated)+lean*12-tuck*(Water?20:11)+brace*23+crouch*6;
+            float pitch=Lerp(Water?16+stroke*(55-9*pull):7,6,seated)+lean*12-tuck*(Water?20:11)+brace*23+crouch*6;
             float breathing=.95f*Sin(Time.time*2.78f)*seated;
-            Q hipQ=home*Q.Euler(pitch,(1-stand)*gait*Sin(phase)*(Water?1.5f:4),3*Sin(phase)*gait*(1-seated)+brace*4*Sin(PI*4*exit));
+            float roll=Water?1.55f*Sin(phase)*stroke:3*Sin(phase)*gait;
+            Q hipQ=home*Q.Euler(pitch,(1-stand)*gait*Sin(phase)*(Water?1.5f:4),roll*(1-seated)+brace*4*Sin(PI*4*exit));
             p.transform.SetPositionAndRotation(pos,home);
             RestoreBones();
             hip.SetPositionAndRotation(pos,Q.Slerp(fromRotation,hipQ,blend));
             chest.localRotation=Q.Slerp(chest.localRotation,Q.Euler(5+lean*8+brace*11+crouch*7-14*stroke+breathing,
                 Sin(phase)*gait*(Water?2:6)*(1-stand)-12*Sin(turn*PI),-stroke*2*Cos(phase)),blend);
-            neck.localRotation=Q.Slerp(neck.localRotation,Q.Euler(-7-34*stroke-lean*3-brace*15+4*pull*stroke,-19*Sin(PI*turn)+brace*6,0),blend);
+            neck.localRotation=Q.Slerp(neck.localRotation,Q.Euler(-7-39*stroke-lean*3-brace*15+7*pull*stroke,-19*Sin(PI*turn)+brace*6,0),blend);
+            float swimming=Water?1-Ease(u,.075f,.315f):0;
+            float trailingBoot=Water?1-Ease(u,.38f,.49f):0;
+            float stepStart=Water?.049f:.097f,stepEnd=Water?.355f:.315f;
             for(int i=0;i<2;i++){
                 float k=i==0?-1:1;
                 float theta=phase+i*PI,t=Repeat(theta/(2*PI),1);
@@ -253,30 +282,39 @@ namespace AH16N {
                 V elbow=new V(k*.67f,-.46f,-.615f),knee=new V(k*.22f,.78f,1);
                 V fingers=new V(-k*.38f,-.73f,.48f).normalized;
                 V boot=new V(0,-.16f,1);
-                if(Water){
-                    // The shoulder follows the breathing lift, wrists stay in
-                    // front of the chest, with the elbows pointing outwards.
-                    V tread=new V(k*(.13f+.052f*Cos(phase)),-.226f+.047f*Sin(theta),.238f);
-                    V paddle=V.Lerp(tread,Mirror(Path(scull,cycle),k),stroke);
+                float catchHand=catchRail;
+                float delay=k==side?0:Water?.073f:.086f;
+                if(Water&&u<stepEnd+delay){
+                    float offset=.009f*k*side;
+                    V tread=new V(k*(.137f+.065f*Cos(phase)),-.071f+.022f*Sin(theta),.245f+.035f*Sin(phase));
+                    V paddle=V.Lerp(tread,Mirror(Path(scull,Repeat(cycle+offset,1)),k),stroke);
                     hand=arms[i].Shoulder+face*paddle;
-                    foot=approach+face*V.Lerp(new V(.163f*k,-.649f+.075f*Cos(theta),-.20f+.116f*Sin(theta)),Mirror(Path(frog,cycle),k),stroke);
-                    float swimming=(1-Ease(u,.014f,.31f));
+                    hand.y=here.y+paddle.y;
+                    V flutter=new V(k*(.165f+.046f*Sin(theta)),-.645f+.073f*Cos(theta),-.198f+.122f*Sin(theta));
+                    foot=approach+face*V.Lerp(flutter,Mirror(Path(frog,Repeat(cycle-offset,1)),k),stroke);
                     knee=V.Lerp(knee,V.Lerp(new V(k*.53f,.13f,1),new V(k*.43f,-1,.12f),stroke),swimming);
                     elbow=V.Lerp(elbow,new V(k,-.33f,-.30f),swimming);
-                    fingers=V.Lerp(fingers,new V(-.17f*k,-.24f-.3f*pull,1),swimming);
-                    boot=V.Lerp(boot,new V(k*.12f,-.86f,-.18f-stroke),swimming);
+                    // Roll the palms forward as they meet under the chin.
+                    float sweep=Sin(phase)*.18f-pull*.22f+.30f*Ease(cycle,.405f,.56f)*(1-Ease(cycle,.59f,.75f));
+                    fingers=V.Lerp(fingers,new V(k*Lerp(-.21f,sweep,stroke),-.24f-.49f*pull*stroke,1),swimming);
+                    float flare=Ease(cycle,.39f,.585f)*(1-Ease(cycle,.62f,.805f));
+                    boot=V.Lerp(boot,V.Lerp(new V(.19f*k,-.74f,.62f),new V(k*(.14f+.6f*flare),-.77f,-1+.9f*flare),stroke),swimming);
+                    // Let one hand take the weight before the second lands.
+                    float reach=k==side?.065f:0;
+                    catchHand=Max(catchRail*(1-Ease(distance,.103f+reach,.481f+reach)),Ease(u,0,.13f));
                 }
-                float delay=k==side?0:.086f;
                 V lip=box.TransformPoint(new V(side*.268f,.378f,k*side*.066f+.114f));
                 V seatedFoot=box.TransformPoint(new V(k*.118f,.171f,.421f));
-                foot=V.Lerp(foot,lip,Ease(u,.097f+delay,.315f+delay));
-                foot=V.Lerp(foot,seatedFoot,Ease(u,.314f+delay,.68f+delay));
+                foot=V.Lerp(foot,lip,Ease(u,stepStart+delay,stepEnd+delay));
+                foot=V.Lerp(foot,seatedFoot,Ease(u,(Water?stepEnd:.314f)+delay,.68f+delay));
                 V rail=box.TransformPoint(new V(side*.321f,.35f,k*side*.231f));
                 V rest=box.TransformPoint(new V(k*.326f,.266f,.045f));
                 float swap=Ease(u,k==side?.418f:.534f,k==side?.764f:.875f);
                 V palm=V.Lerp(rail,rest,swap)+box.up*(.107f*Sin(PI*swap));
-                V palmVector=V.Slerp(fingers,new V(-k*.18f,-.88f,.287f),catchRail);
-                hand=V.Lerp(hand,palm-home*palmVector.normalized*.086f,catchRail);
+                V grasp=new V(-k*.18f,-.88f,.287f);
+                if(Water&&u<.32f)grasp=V.Slerp(new V(-k*.11f,-.12f,.98f),grasp,Ease(u,.126f,.32f));
+                V palmVector=V.Slerp(fingers,grasp,catchHand);
+                hand=V.Lerp(hand,palm-home*palmVector.normalized*.086f,catchHand);
                 if(exit>.00001f){
                     // Separate timings for the supporting and advancing limbs.
                     V step=Path(i==0?stepLeft:stepRight,exit);
@@ -288,8 +326,8 @@ namespace AH16N {
                     elbow=V.Lerp(elbow,new V(k*.865f,-.55f,-.32f),stepIn);
                     knee=V.Lerp(knee,new V(k*.41f,.42f,1),stepIn);
                 }
-                legs[i].Guide(foot,home*knee,home*boot,blend);
-                arms[i].Reach(hand,home,elbow,home*palmVector,blend,k);
+                legs[i].Guide(foot,home*knee,home*boot,blend,true,trailingBoot);
+                arms[i].Reach(hand,home,elbow,home*palmVector,blend,k,swimming);
             }
             SetCabinFade(Ease(exit,.859f,.993f));
             if(AtSide&&exit==0&&u>=.90f&&(hip.position-seat).sqrMagnitude<.12f*.12f)InBasket=true;
@@ -350,7 +388,7 @@ namespace AH16N {
             internal Armature(Transform a,Transform b,Transform c,Transform d){root=a;mid=b;tip=c;end=d;}
             V lastReach;
             bool reaching;
-            internal void Reach(V point,Q heading,V reference,V fingers,float weight,float side){
+            internal void Reach(V point,Q heading,V reference,V fingers,float weight,float side,float swim=0){
                 // A vertical elbow pole becomes singular when the wrist passes
                 // directly below the shoulder. Define the working plane using
                 // the actor's transverse axis and keep the wrist in front.
@@ -370,10 +408,10 @@ namespace AH16N {
                 reaching=true;lastReach=wrist;
                 V plane=V.Cross(V.right,wrist.normalized);
                 float spread=Abs(reference.x);
-                V pole=plane+new V(side*(.27f+spread*.25f),-.33f,-.018f);
-                Guide(root.position+heading*wrist,heading*pole,fingers,weight,false);
+                V pole=plane+new V(side*(.27f+spread*.25f+.42f*swim),-.33f+.24f*swim,-.018f);
+                Guide(root.position+heading*wrist,heading*pole,fingers,weight,false,swim);
             }
-            internal void Guide(V point,V pole,V direction,float weight,bool leg=true){
+            internal void Guide(V point,V pole,V direction,float weight,bool leg=true,float swim=0){
                 V aim=point-root.position;
                 if(leg&&aim.sqrMagnitude<.29f*.29f){
                     // Keep the calf clear of the thigh through the tucked
@@ -394,6 +432,21 @@ namespace AH16N {
                 V elbow=dir*first+bend*Sqrt(Max(0,a*a-first*first));
                 root.rotation=Q.Slerp(root.rotation,Q.FromToRotation(mid.position-root.position,elbow)*root.rotation,weight);
                 mid.rotation=Q.Slerp(mid.rotation,Q.FromToRotation(tip.position-mid.position,root.position+dir*r-mid.position)*mid.rotation,weight);
+                if(swim>0){
+                    // As the hand takes hold, keep the knuckles in front of the
+                    // forearm. Let the boots trail the shin until clear of water.
+                    V lower=(tip.position-mid.position).normalized;
+                    // Roll into the limit over a small band to avoid a hard
+                    // stop as each foot turns out for the kick.
+                    float limit=leg?1.78f:.89f;
+                    float angle=V.Angle(lower,direction)*Deg2Rad;
+                    float excess=angle-limit;
+                    if(excess>-.16f){
+                        float soft=Max(0,.16f-excess);
+                        float allowed=limit-soft*soft/.64f;
+                        direction=V.Slerp(direction,lower,swim*(1-allowed/angle));
+                    }
+                }
                 tip.rotation=Q.Slerp(tip.rotation,Q.FromToRotation(end.position-tip.position,direction)*tip.rotation,weight);
             }
         }

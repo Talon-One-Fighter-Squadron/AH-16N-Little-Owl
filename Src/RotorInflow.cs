@@ -30,6 +30,32 @@ namespace AH16N {
                 postfix:new HarmonyMethod(typeof(RotorInflow),nameof(After)));
             installed=true;
             log.LogInfo("Little Owl low-speed rotor inflow enabled.");
+            var tick=AccessTools.DeclaredMethod(t,"FixedUpdate",Type.EmptyTypes);
+            if(tick==null||tick.IsStatic||tick.ReturnType!=typeof(void)||
+               AccessTools.Field(t,"angularSpeed")?.FieldType!=typeof(float)||
+               AccessTools.Field(t,"angularPosition")?.FieldType!=typeof(float)||
+               AccessTools.Field(t,"availablePower")?.FieldType!=typeof(float)||
+               AccessTools.Field(t,"torqueFromRotors")?.FieldType!=typeof(float)){
+                log.LogWarning("The rotor tick interface has changed. Keeping native shaft state.");
+                return;
+            }
+            patches.Patch(tick,prefix:new HarmonyMethod(typeof(RotorInflow),nameof(CheckShaft)));
+        }
+
+        static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
+        // FixedUpdate derives audio pitch and requested power from shaft speed
+        // before RotorPhysics runs. Drop only corrupt samples, including on a
+        // damaged Owl. Never clamp a valid speed, change damage or force a restart.
+        static void CheckShaft(RotorShaft __instance,ref float ___angularSpeed,ref float ___angularPosition,
+                               ref float ___availablePower,ref float ___torqueFromRotors,ref float ___downdraft){
+            if(Finite(___angularSpeed)&&Finite(___angularPosition)&&Finite(___availablePower)&&
+               Finite(___torqueFromRotors)&&Finite(___downdraft))return;
+            if(!LittleOwl.IsBird(__instance.aircraft))return;
+            if(!Finite(___angularSpeed))___angularSpeed=0f;
+            if(!Finite(___angularPosition))___angularPosition=0f;
+            if(!Finite(___availablePower))___availablePower=0f;
+            if(!Finite(___torqueFromRotors))___torqueFromRotors=0f;
+            if(!Finite(___downdraft))___downdraft=0f;
         }
 
         // Only the local Owl's own controller is adjusted. The native hold

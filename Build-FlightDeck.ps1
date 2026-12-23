@@ -29,6 +29,9 @@ foreach($file in (Get-ChildItem -LiteralPath "$PSScriptRoot\Src" -Filter '*.cs' 
 }
 $basket=Join-Path $PSScriptRoot 'Baked\Rescue\OwlRescue.bytes'
 if(Test-Path -LiteralPath $basket -PathType Leaf){$options+="-resource:$basket,OwlRescue.bytes"}
+$hydra=Join-Path $PSScriptRoot 'Baked\OwlHydra.bytes'
+if(!(Test-Path -LiteralPath $hydra -PathType Leaf)){throw "Missing M261 art resource."}
+$options+="-resource:$hydra,OwlHydra.bytes"
 & $dotnet $compiler.FullName @options
 if($LASTEXITCODE){throw 'The flight-deck build failed.'}
 Get-FileHash -LiteralPath $dll -Algorithm SHA256

@@ -3,6 +3,11 @@ using UnityEngine;
 
 namespace AH16N {
     public sealed partial class LittleOwl {
+        // Older bundles carry 24. Set the inventory before the game records
+        // its maximum and registers the dispenser with the HUD and rearm logic.
+        static void LoadFlares(FlareEjector __instance){
+            if(IsBird(__instance.aircraft))__instance.ammo=60;
+        }
         // Pairing is native. On a damaged aircraft, skip sockets on a missing
         // side. The last single cartridge must never schedule a second flare.
         static bool PopPair(FlareEjector __instance,ref int ___ejectionGrouping,ref int ___ejectionIndex){
@@ -16,7 +21,7 @@ namespace AH16N {
             ___ejectionGrouping=Math.Min(available==3?2:1,__instance.ammo);
             if(available==1&&(___ejectionIndex&1)!=0)___ejectionIndex++;
             if(available==2&&(___ejectionIndex&1)==0)___ejectionIndex++;
-            ___ejectionIndex%=24;
+            ___ejectionIndex%=24; // Twelve reusable outlets on each side.
             return true;
         }
         static bool FlapMotion(FlareEjector __instance,float ___lastEjectionTime){
@@ -46,7 +51,7 @@ namespace AH16N {
             int stock=f.ammo;
             if(sides==0)stock=0;
             else if(lastCassettes==3)stock=sides==1?stock/2:(stock+1)/2;
-            stock=Mathf.Clamp(stock,0,12);
+            stock=Mathf.Clamp(stock,0,f.GetMaxAmmo()/2);
             lastCassettes=sides;
             if(f.ammo!=stock){
                 f.ammo=stock;

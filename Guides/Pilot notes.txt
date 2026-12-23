@@ -1,7 +1,23 @@
 AH-16N LITTLE OWL
 Pilot notes for Nuclear Option 0.35
 
-Rescue and transport  /  v1.0.7.4
+v1.0.8.15
+
+APKWS
+Choose APKWS x10 (laser) on the main pylons. Each pod holds ten rockets.
+The tip racks accept twin IRM-S1, AGM-48 or Eyeball loads. You can keep
+the inboard rotary guns.
+
+Select targets and keep them inside the ring with a clear line of sight.
+Guided launches require at least 300 m. The LASED count shows up to two
+targets ready for fire. Hold Fire and sweep the ring along the group.
+The system avoids repeated shots at the same target during a pass,
+with a second shot allowed for heavy tanks.
+
+If you lose all targets, held fire pauses. For unguided rockets, clear
+the target list, release Fire and press again when MANUAL appears.
+
+Rescue and transport
 
 HOIST
 Choose Rescue or fit Rescue basket under Cabin. Select HOIST in the
@@ -44,6 +60,11 @@ nearest accessible side. The cabin must be clear of troops. No need
 to fire the hoist. Wait for the rescue confirmation before lifting off.
 
 SQUAD EXTRACTION
+If you deploy on foot at a base, you can stay parked nearby.
+When your side captures the base, survivors within pickup range
+return automatically. Wait for ABOARD before you lift off.
+
+For a separate pickup after flying away, follow these steps.
 Return in the same Transport aircraft after deploying the team.
 Lift clear of the ground above 1.8 m for at least 0.8 seconds to arm
 pickup. Land within 24 m of the survivors. Keep the helicopter still
@@ -158,7 +179,7 @@ Use Fire Guns to fire both, even with another weapon selected.
 Use Fire to fire the selected weapon. The right display shows
 rounds remaining for each side. Check the weight before takeoff.
 
-The four outboard stations remain available. Each main station
+Without APKWS, all four outboard stations remain available. Each main station
 takes up to four AGM-48s. The slim end rail accepts a pair. Strike
 uses both for a maximum of twelve missiles across the aircraft.
 The extra equipment adds weight. Check fuel and takeoff mass.

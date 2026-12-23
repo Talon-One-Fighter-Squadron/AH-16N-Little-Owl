@@ -141,17 +141,18 @@ namespace AH16N {
         }
         static V Dir(int i)=>bind[i]-bind[0];
         static readonly float[] az={-6,1,5,7,1,-4,0,0};
-        static readonly float[] lean={2,-5,4,1,3,-3,-7,-3};
+        static readonly float[] lean={2,-5,4,1,3,-3,1,-3};
         static readonly float[] look={23,-6,-15,-20,5,26,3,-5};
         public static Q Facing(int i){
             return Q.Euler(0,(i==6?16:i==3||i==4||i==5?90:-90)+az[i],0);
         }
         public static V Seat(int i) {
-            if(i==6)return new V(.356f,-.076f,.622f);
+            if(i==6)return new V(.356f,-.076f,.675f);
             if(i==7)return new V(-.005f,.012f,-.07f);
             return new V((i<3?-1:1)*(1.076f+(i%3==1?.049f:0)),-.194f,.031f+.577f*(1-i%3));
         }
-        public static float Size(int i)=>i>=6?.919f:i%3==1?.971f:.993f;
+        public static float Size(int i)=>i>=6?.919f:1f;
+        public static V FrontFoot(int k)=>new V(k*.077f-.157f,-.296f,.33f+.018f*k);
         void Chain(int i,V a,V goal,V pole,Q end){
             float r=native?lengths[i]:i==4||i==10?.302f:.431f;
             float s=native?lengths[i+1]:i==4||i==10?.27f:.404f;
@@ -169,7 +170,8 @@ namespace AH16N {
             public float now,reach,hang,release,brake,landing,run,walk,kneel,patrol;
             public V hi,lo,boots,vertical,soleNormalL,soleNormalR;
             public float soleL,soleR,draw,shock;
-            public bool planted,dismount;
+            public bool planted,dismount,frontSeat;
+            public float cabinCarry,tubeSwing,tubeClear,seatTuck;
             public float stepOff;
             public V leftPlant,rightPlant;
             public Q leftRotation,rightRotation;
@@ -186,7 +188,7 @@ namespace AH16N {
         int seated=-1;
         public void Sit(int idx,Transform air,float now){
             Place(air.TransformPoint(Seat(idx)),air.rotation*Facing(idx),Size(idx));
-            var move=new Move{idx=idx,now=now};
+            var move=new Move{idx=idx,now=now,frontSeat=idx==6,seatTuck=idx==6?1f:0f};
             AnimatePose(in move,seated==idx&&fallen==null&&native);
             seated=fallen==null?idx:-1;
         }
@@ -237,6 +239,7 @@ namespace AH16N {
             // Swing the sling away from the hand line, then bring the stock
             // into the shoulder as the rider reaches the outside of the circle.
             gun=V.Lerp(gun,new V(.204f,.222f,.074f),sling);
+            if(m.cabinCarry>0)gun+=new V(-.16f,0,.18f)*m.cabinCarry;
             gunRot=Q.Slerp(gunRot,Q.Euler(-13,34,-159),sling);
             V readyAt=Upper(10)+chest*new V(-.069f,.029f,.382f);
             readyAt+=new V(0,-.124f*(1-m.kneel)+.012f*m.run*Sin(stride),-.027f);
@@ -253,7 +256,7 @@ namespace AH16N {
                     V hip=Dir(l);
                     float toe=.308f+.048f*Sin(seed+k*.773f);
                     V foot=new V(k*.157f,-.435f+.012f*Sin(seed+1.25f*k),toe);
-                    if(idx==6)foot=new V(k*.101f,-.296f,.357f);
+                    if(idx==6)foot=m.frontSeat?FrontFoot(k):new V(k*.101f,-.296f,.357f);
                     if(idx==7)foot=new V(k*.117f,-.269f,.388f);
                     Q ankle=Q.Euler(idx>=6?6:14+9*Sin(k*2f+seed),k*9,0);
                     foot=V.Lerp(foot,new V(k*.113f,-.438f,.352f),leanIn);
@@ -294,6 +297,9 @@ namespace AH16N {
                         ankle=Q.Slerp(ankle,j==0?m.leftRotation:m.rightRotation,anchor);
                     }
                     V pole=new V(k*(.13f+m.kneel*.09f),.12f+.53f*(j==0?m.foldL:m.foldR),1);
+                    // Let the right shin pass inside the extinguisher lip.
+                    // Retain the same boot contact on the floor.
+                    if(j==1)pole.x-=.073f*m.seatTuck;
                     if(down)pole=V.Lerp(pole,new V(k*.16f,-1,.63f),Blend(m.kneel));
                     Chain(l,hip,foot,pole,ankle);
                 }

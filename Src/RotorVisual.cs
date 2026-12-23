@@ -115,13 +115,18 @@ namespace AH16N {
             }
             initialized=true;
         }
+        // Mathf.Max(0, NaN) still returns NaN. A failed shaft sample must
+        // never reach material colours, sweep geometry or the cached arc.
+        static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
+        static float VisualSpeed(float value)=>Finite(value)&&value>0f?value:0f;
         void LateUpdate(){
             try{
                 if(!craft||!shaft||!fan||!tail.FanDisk||!tail.drive||!blades[0]||craft.displayDetail<=1f){
                     Restore();return;
                 }
-                float rpm=Max(0,shaft.GetRPM()*Time.timeScale);
-                float rear=Max(0,fan.GetRPM()*Time.timeScale);
+                float scale=Time.timeScale;
+                float rpm=shaft.isActiveAndEnabled?VisualSpeed(shaft.GetRPM()*scale):0f;
+                float rear=fan.isActiveAndEnabled?VisualSpeed(fan.GetRPM()*scale):0f;
                 if(rpm<=65f&&rear<=350f){Restore();return;}
                 if(!initialized){
                     Prepare();
@@ -164,7 +169,7 @@ namespace AH16N {
         void Restore(){
             if(!applied)return;
             applied=false;
-            bool high=shaft&&shaft.GetRPMRatio()*Time.timeScale>.6f;
+            bool high=shaft&&shaft.isActiveAndEnabled&&VisualSpeed(shaft.GetRPMRatio()*Time.timeScale)>.6f;
             for(int i=0;i<6;i++){
                 arms[i].Hide();
                 if(!blades[i])continue;
@@ -175,7 +180,7 @@ namespace AH16N {
             }
             aft.Hide();if(axle)axle.enabled=false;
             vanes.solid=tail.VaneShape;vanes.fast=tail.VaneSweep;
-            vanes.Restore(fan&&fan.GetRPM()*Time.timeScale>=1220f);
+            vanes.Restore(fan&&fan.isActiveAndEnabled&&VisualSpeed(fan.GetRPM()*Time.timeScale)>=1220f);
         }
         void OnDisable()=>Restore();
         void OnDestroy(){

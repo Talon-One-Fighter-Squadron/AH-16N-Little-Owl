@@ -15,7 +15,12 @@ def troop_fit():
     for z in (1.23,1.48,1.562):
         beam('Seat harness',(-.219,.07-.163,z),(-.219,.07+.163,z),.017,.032,'Rubber',.002)
     # Traverse under the transmission with attachment ears below the blade envelope.
-    rod('Line beam',(-.625,.024,2.035),(.625,.024,2.035),.027,'Gunmetal',12)
+    # Route around the jump seat helmet, under the console. Straight socket ends.
+    def traverse(x):
+        t=max(0,min(1,(.527-abs(x))/.327))
+        q=t*t*t*(10+t*(-15+6*t))
+        return (x,.024-.095*q,2.035+.034*q)
+    tube('Line beam',[traverse(x) for x in span(-.625,.625,56)],.020,'Gunmetal',12)
     for s,side in [(1,'L'),(-1,'R')]:
         part('Bench'+side,(s*.622,-.042,.879),'Pylon'+side)
         def p(x,y,z):return (x*s,y,z)

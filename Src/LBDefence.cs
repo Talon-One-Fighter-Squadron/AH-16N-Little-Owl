@@ -23,7 +23,7 @@ public static partial class LB {
         }
         var flares=root.GetComponent<FlareEjector>();
         using(var e=new Edit(flares)){
-            e.Vals("aircraft",ac,"ammo",24,"ejectionGrouping",2,"ejectionInterval",.2f,
+            e.Vals("aircraft",ac,"ammo",60,"ejectionGrouping",2,"ejectionInterval",.2f,
                 "ejectionVelocity",30f,"ejectionVelocityVariance",.1f);
             e.N("ejectionPoints",24);e.N("flareDoors",2);
             for(int k=0;k<2;k++){

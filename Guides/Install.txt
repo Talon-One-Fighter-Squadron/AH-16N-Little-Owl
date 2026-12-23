@@ -1,4 +1,4 @@
-AH-16N Little Owl   /   Performance and rescue update   /   1.0.7.4
+AH-16N Little Owl   /   APKWS and squad recovery   /   1.0.8.15
 Nuclear Option   /   Windows x64   /   single-player
 
 Exit Nuclear Option. Back up the previous Little Owl folder outside
@@ -6,7 +6,7 @@ BepInEx. Replace BOTH the blueprint and LittleOwl.dll. The aircraft
 file retains its 1.0.6 name for compatibility. To roll back, close
 the game, remove the updated folder and restore your saved folder.
 
-See Pilot notes.txt for the rescue controls and alignment guide.
+See Pilot notes.txt for rocket controls, extraction and rescue.
 
 INSTALL
 

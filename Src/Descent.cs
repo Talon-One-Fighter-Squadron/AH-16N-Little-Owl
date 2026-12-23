@@ -190,7 +190,7 @@ namespace AH16N {
                 air.ModifyCaptureStrength(-Convert.ToSingle(strength.GetValue(team)));passive.SetValue(team,false);
             }
             foreach(var trip in trips)if(trip!=null)trip.passenger=roster[trip.index];
-            ArmAfterDeparture();
+            ArmAfterDeparture(parked);
             group=new Perimeter();active=true;hauling=cut=landedDuringDrop=false;
             delivered=engaged=0;elapsed=stopAt=excess=0;
             walking=parked;

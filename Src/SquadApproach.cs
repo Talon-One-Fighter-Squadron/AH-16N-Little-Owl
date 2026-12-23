@@ -21,18 +21,29 @@ namespace AH16N {
             float pivot=B((u-.052f)/.538f);
             float step=B((u-.13f)/.469f),over=B((u-.522f)/.478f);
             float dip=Pulse(u,0,.196f,.43f,.96f);
+            // Follow the doorway in either direction, keeping the head under the header.
+            float tuck=i==6?Pulse(u,.006f,.15f,.563f,.883f):Pulse(u,.003f,.198f,.625f,.896f);
             V doorway=i==6?new V(.691f,-.046f,.728f):new V(-.72f,.001f,-.138f);
             V local=V.Lerp(V.Lerp(start,doorway,step),edge,over);
-            local.y+=.049f*dip+.062f*Sin(PI*over);
+            local.y+=.049f*dip+.062f*Sin(PI*over)-.036f*tuck;
+            if(i==6){
+                local.z+=.412f*Pulse(u,.09f,.457f,.72f,.979f);
+                local.x-=.115f*Pulse(u,.006f,.18f,.264f,.447f);
+            }
+            else local.y-=.016f*Pulse(u,.17f,.28f,.425f,.53f);
             Q orientation=Q.Slerp(Rider.Facing(i),RimFacing(i),pivot);
             person.Place(transform.TransformPoint(local),transform.rotation*orientation,Rider.Size(i));
             var move=RimMove(i);
-            move.leanForward=7*B(u)+16*dip;
+            move.leanForward=7*B(u)+16*dip+(i==6?24:19)*tuck;
             move.twistBody=side*(i==6?21:7)*Pulse(u,.014f,.224f,.351f,.677f);
             move.watchSide=side*(i==6?24:12)*Pulse(u,0,.135f,.246f,.532f);
             move.lookDown=13*Pulse(u,.08f,.356f,.562f,1);
             move.leanSide=-side*6*Sin(step*PI)+side*5*Sin(over*PI);
             move.stow=B(u/.329f);
+            if(i==6){
+                move.cabinCarry=Pulse(u,.016f,.208f,.512f,.77f);
+                move.seatTuck=1-B((u-.065f)/.205f);
+            }
             float size=Rider.Size(i);
             for(int k=-1;k<=1;k+=2){
                 bool lead=k==side;
@@ -43,17 +54,23 @@ namespace AH16N {
                 float foot=B((h-.034f)/.411f);
                 float lift=B((h-.012f)/.291f)*(1-B((h-.736f)/.188f));
                 V seated=i==6?new V(k*.101f,-.296f,.357f):new V(k*.117f,-.269f,.388f);
-                V footStart=start+Rider.Facing(i)*(seated*size);
+                V footStart=start+Rider.Facing(i)*((i==6?Rider.FrontFoot(k):seated)*size);
                 V end=edge+RimFacing(i)*(seated*size);
-                float pass=B((h-.148f)/.599f);
-                V boot=V.Lerp(footStart,end,pass);
-                boot.z+=Sin(PI*pass)*(i==6?(lead?-.067f:.018f):-k*.006f);
-                boot.y=Lerp(boot.y,-.143f+.015f*Sin(PI*pass),lift);
+                // Step onto the board before swinging out. A direct sweep
+                // to the edge would lock both knees while the hips turn.
+                float pass=B((h-.112f)/.394f),away=B((h-.55f)/.319f);
+                V stepPoint=new V(side*(lead?1.116f:1.034f),-.143f,i==6?1.157f-k*.076f:-.108f+k*.102f);
+                V boot=V.Lerp(V.Lerp(footStart,stepPoint,pass),end,away);
+                if(i==6)boot.z+=(lead?.143f:.044f)*Pulse(h,.076f,.224f,.262f,.435f);
+                boot.y=Lerp(boot.y,-.143f+.023f*Sin(PI*pass)+.035f*Sin(PI*away),lift);
                 Q shoe=Q.Inverse(orientation)*Q.Slerp(Rider.Facing(i),RimFacing(i),foot)*Q.Euler(6-10*lift,k*9,0);
                 if(k<0)move.foldL=lift;else move.foldR=lift;
                 var anchor=person.Root.InverseTransformPoint(transform.TransformPoint(boot));
-                var palm=doorway+RimFacing(i)*new V(k*.192f,-.025f,lead?.089f:-.08f);
+                var palm=i==6?new V(.665f,-.302f,1.188f-k*.062f):new V(-.86f,-.19f,-.108f+k*.129f);
                 float pressure=lead?Pulse(u,.055f,.306f,.581f,.792f):Pulse(u,.21f,.432f,.704f,.96f);
+                // The sill is beyond full arm reach during the turn. Guide the
+                // near hand toward it and keep the other close to the sling.
+                pressure*=lead?.58f:.31f;
                 Hold(ref move,k,person.Root.InverseTransformPoint(transform.TransformPoint(palm)),pressure,anchor,shoe,1);
             }
             person.Pose(move);person.Render();
@@ -87,6 +104,7 @@ namespace AH16N {
             move.leanForward=move.leanForward*(1-pivot)+13*weight;
             move.leanSide=-across*7*weight;
             move.twistBody=across*16*Pulse(u,0,.16f,.331f,.635f);
+            move.tubeSwing=Pulse(u,.117f,.372f,.775f,.987f);
             move.watchSide=across*21*Pulse(u,0,.119f,.238f,.54f);
             move.lookDown=11*Pulse(u,.041f,.20f,.38f,.715f);
             move.reach=B((u-.287f)/.443f);
@@ -121,11 +139,15 @@ namespace AH16N {
             float push=B((t-.154f)/.607f),turn=B((t-.363f)/.594f);
             V hip=V.Lerp(start,seat,push)+across*(.121f*Sin(PI*push));
             hip.y+=-.137f*Pulse(t,0,.191f,.216f,.411f)+.119f*Pulse(t,.234f,.54f,.607f,.94f);
-            Q yaw=Q.Slerp(inward,transform.rotation,Min(1,2*turn));
+            // Front and rear end seats turn in opposite directions so
+            // the outboard shoulder clears the end of the bench.
+            Q mid=(i==0||i==3)?transform.rotation*Q.Euler(0,180,0):transform.rotation;
+            Q yaw=Q.Slerp(inward,mid,Min(1,2*turn));
             yaw=Q.Slerp(yaw,transform.rotation*RimFacing(i),Max(0,2*turn-1));
             person.Place(hip,yaw,size);
             var move=RimMove(i);
             move.dismount=true;
+            move.tubeClear=.42f*Pulse(t,.345f,.514f,.652f,.867f);
             move.stepOff=1-B((t-.101f)/.89f);
             move.release=1-B((t-.074f)/.769f);
             move.hang=move.release;

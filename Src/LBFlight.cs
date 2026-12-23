@@ -107,7 +107,7 @@ public static partial class LB {
             string side=j<2?"L":"R";var skid=zones["Skid"+side];
             float x=(j<2?-1:1)*.924f;float z=j%2==0?1.023f:-.51f;
             string id="Keel "+side+(j%2==0?" forward":" aft");
-            var pivot=At(skid.transform,id,new V(x,-.97f,z));
+            var pivot=At(skid.transform,id,new V(x,-.97f-shoeExtension,z));
             var gear=Obj.Instantiate(template,pivot);gear.name="Fixed skid "+j;
             Local(gear,pivot,V.zero);
             var cast=gear.Find("bumpstop_L");var axle=gear.Find("hub_L");
@@ -127,7 +127,9 @@ public static partial class LB {
                 e.N("gearDoors",0);e.N("movingParts",0);e.N("joints",0);
                 e.Vals("attachedPart",skid,"aircraft",ac,"bumpStop",cast.gameObject,"castPoint",cast,"gearHinge",pivot,
                     "axle",axle,"unsprung",axle.gameObject,"gearCollider",col,"extendedDrag",.010f,
-                    "suspensionTravel",j%2==0?.1505f:.171f,"maxCompression",.139f,
+                    // Allow the last 6 mm of landing compliance up to the
+                    // animated rail limit, still within both contact travels.
+                    "suspensionTravel",j%2==0?.1505f:.171f,"maxCompression",.145f,
                     "springRate",j%2==0?124000:175000,"dampingRate",j%2==0?5770:7540,
                     "wheelRadius",.042f,"frictionCoef",.73f,"rollingResistance",.38f,"braked",true,"steering",false,
                     "mass",2.5f,"foldDegrees",.5f,"foldSpeed",15,"foldSound",null,"foldVolume",0f,

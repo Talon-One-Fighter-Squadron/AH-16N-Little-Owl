@@ -23,6 +23,7 @@ namespace AH16N {
         static string WeaponCode(string key){
             switch(key){
                 case "RocketPod1_single":case "info_rocket1":return "AGR-18";
+                case Hydra.Key:case Hydra.InfoKey:return "APKWS";
                 case "IRMS1_double":case "info_SAM_IR1":return "IRM-S1";
                 case "ATGM1_quad":case "GTG1_info":return "AT-145";
                 case "AGM1_double_compact":case "AGM1_triple":case "AGM1_quad":case "info_AGM1":return "AGM-48";
@@ -55,12 +56,17 @@ namespace AH16N {
                 bool safe=station.SafetyIsOn(a);
                 string name=station.Cargo?"CARGO":WeaponCode(station.WeaponInfo.name);
                 var winch=name=="HOIST"?a.GetComponent<RescueWinch>():null;
-                int rounds=station.GetAmmoTotal();
+                int rounds=name=="APKWS"?station.Ammo:station.GetAmmoTotal();
                 load=winch?"HOIST":name+"  "+Digits(rounds);
                 bool dry=rounds<1;
                 var section=name=="SQUAD"?a.GetComponent<Transport>():null;
                 status=winch&&winch.Equipped?winch.Status:section&&section.Active?section.Status:dry?"EMPTY":safe?"SAFE":station.Cargo?"LOAD":"ARMED";
                 warning=safe||dry;
+                if(!warning&&name=="APKWS"&&a.TryGetComponent<OwlLaser>(out var laser)){
+                    int n=laser.ReadyCount;
+                    status=laser.CountLabel;
+                    warning=n==0&&!laser.Manual;
+                }
             }
             // The shader samples live video independently. Rebind brightness
             // each tick, but only upload changes to the transparent overlay.
@@ -179,6 +185,7 @@ namespace AH16N {
             bool port=Extra(0),starboard=Extra(1),six=port||starboard;
             bool portStack=port&&VerticalPair(0),starboardStack=starboard&&VerticalPair(1);
             int columns=six?6:4,cell=480/columns;
+            var active=wm.currentWeaponStation;
             for(int position=0;position<columns;position++){
                 int side=position<columns/2?0:1,sign=2*side-1;
                 int row=(six?0:1)+Math.Min(position,columns-1-position);
@@ -190,11 +197,15 @@ namespace AH16N {
                 if(!detached&&mount){
                     code=WeaponCode(mount.jsonKey);
                     if(wm.HardpointsIndexes!=null&&wm.HardpointsIndexes.TryGetValue(anchor.HardpointIndex,out var weapons)){
+                        // Both pods are a single homogeneous station. Count each
+                        // side from the native weapons, resolve its selection once.
+                        bool podStation=mount.jsonKey==Hydra.Key;
+                        if(podStation)selected=active!=null&&active.WeaponInfo==mount.info;
                         foreach(var w in weapons)if(w){
                             qty+=Math.Max(0,w.GetAmmoTotal());
-                            if(wm.currentWeaponStation!=null&&wm.currentWeaponStation.Weapons.Contains(w))selected=true;
+                            if(!podStation&&!selected&&active!=null&&active.Weapons.Contains(w))selected=true;
                             if(w is UnitCargo pod){
-                                selected=selected&&wm.currentWeaponStation.GetNextCargo()==pod;
+                                selected=selected&&active.GetNextCargo()==pod;
                                 var loads=pod.GetCargoDefinitions();
                                 if(loads!=null){
                                     qty=pod.currentMass>0?Math.Min(1,loads.Count):0;

@@ -26,8 +26,8 @@ namespace AH16N {
             if(hub==null||!hub.drive||!hub.aircraft||!hub.aircraft.IsServer||hub.drive.IsDetached())return;
             // Blast from one explosion already reaches the transmission. Do not
             // count a second full blast on each moving vane.
-            float energy=Mathf.Max(0,pierce-9f)*.255f+Mathf.Max(0,impact);
-            if(energy>0)hub.Strike(this,Mathf.Max(.113f,reach-Mathf.Clamp(energy*.0056f,.062f,.55f)),energy,source);
+            if(pierce>hub.armor.pierceArmor)hub.BulletHit(this,pierce,source);
+            if(impact>0)hub.Strike(this,Mathf.Max(.113f,reach-Mathf.Clamp(impact*.0056f,.062f,.55f)),impact,source);
         }
         public void ApplyDamage(float pierce,float blast,float fire,float impact){}
         public void TakeShockwave(V pos,float pressure,float power){}
@@ -89,6 +89,20 @@ namespace AH16N {
             foreach(var leaf in leaves)if(leaf){leaf.hub=null;UnityEngine.Object.Destroy(leaf.gameObject);}
             if(damaged)UnityEngine.Object.Destroy(damaged);
             if(blur)UnityEngine.Object.Destroy(blur);
+        }
+        // Use the drive's native penetration response for gunfire. A bullet
+        // through a vane must not deliver the same damage as a solid collision.
+        internal void BulletHit(TailVane blade,float pierce,PersistentID owner){
+            if(blade.reach<=.127f)return;
+            float before=drive.hitPoints;
+            drive.TakeDamage(pierce,0,1,0,0,owner);
+            if(!drive||drive.IsDetached())return;
+            float lost=before-drive.hitPoints;
+            lastHealth=drive.hitPoints;
+            if(lost<=0||!blade)return;
+            float reach=Mathf.Max(.113f,blade.reach-Mathf.Min(.55f,lost*.006f));
+            if(blade.reach-reach>.053f)Fragment(blade,reach);
+            Shorten(blade,reach);
         }
         internal void Strike(TailVane blade,float reach,float energy,PersistentID owner){
             if(!aircraft||!aircraft.IsServer||!drive||drive.IsDetached()||blade.reach<=.127f||energy<=0)return;

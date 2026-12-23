@@ -108,7 +108,7 @@ namespace AH16N {
             rider.Place(hip,turn,size);
             float clear=i>=6?1-B(u/.64f):0;
             rider.Pose(new Rider.Move{idx=i,now=Time.time,dismount=true,stepOff=u,stow=clear,leanForward=7*clear,
-                release=B((u-.055f)/.86f),vertical=Q.Inverse(turn)*V.up});
+                release=B((u-.055f)/.86f),tubeClear=Pulse(u,.155f,.478f,.642f,.91f),vertical=Q.Inverse(turn)*V.up});
             rider.Render();
             if(u<1)return;
             if(!Touch(t,floor,turn)){t.failed=true;cut=true;t.clock=0;phase[i]=0;}
