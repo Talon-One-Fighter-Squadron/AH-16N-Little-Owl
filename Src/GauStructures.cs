@@ -11,7 +11,7 @@ namespace AH16N {
         const float StructureBonus=.30f,DepotBonus=1.10f,SamBonus=.50f;
         // Apply the same adjustment to all non-personnel GAU-19 impacts.
         // Scale the per-projectile cap as well, so softer vehicles see it too.
-        const float DamageScale=.95f;
+        const float DamageScale=1.06f;
         struct Contact {
             internal Unit recipient;
             internal float bonus,samScale,impact;
@@ -81,7 +81,7 @@ namespace AH16N {
                 float tol=Mathf.Max(.01f,plate.pierceTolerance);
                 float excess=(pierce-threshold)*(1f+contact.bonus);
                 if(contact.samScale>0f)excess*=1.75f;
-                float surface=.17f*plateLoad*Mathf.Sqrt(Mathf.InverseLerp(.46f*plateLoad,1.10f*plateLoad,pierce));
+                float surface=.22f*plateLoad*Mathf.Sqrt(Mathf.InverseLerp(.46f*plateLoad,1.10f*plateLoad,pierce));
                 float loss=Mathf.Max(excess,surface)*scale/tol;
                 // In-game hull ratings span 50 for trucks, 75 for light
                 // utility vehicles and 100+ for the APC families.
