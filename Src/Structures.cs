@@ -31,20 +31,27 @@ namespace AH16N {
         Vector3 approach;
         bool recording;
         readonly List<Mesh> fractures=new List<Mesh>();
-        // Apply only to this Owl's own structural cells, once at assembly.
-        // Change the native penetration response so through-hits also lose
-        // energy. Target ~70% of the stock Chicane's direct LMG hit counts
-        // per critical component. HP, crash loads, blast and fire stay stock.
+        // Tune the Owl's own parts once at assembly. The cabin is critical:
+        // depleting it ends flight even when the single turbine is intact.
+        // Keep the native penetration, crash, blast and fire damage paths.
         static void Reinforce(AeroPart part,string key){
             float protection,tolerance;
             switch(key){
-                case "Cabin": case "Nose": case "Keel":
+                case "Cabin":
+                    protection=94.5f;tolerance=5.6f;break;
+                case "Keel":
+                    protection=84f;tolerance=10f;break;
+                case "Nose":
                     protection=51f;tolerance=4.25f;break;
+                case "CoverL": case "CoverR": case "Cowl":
+                    protection=30f;tolerance=3f;break;
                 case "Engine":
-                    protection=85f;tolerance=4.75f;break;
+                    protection=85f;tolerance=6.75f;break;
                 case "Mast":
                     protection=62f;tolerance=8.75f;break;
-                case "Saddle": case "Boom": case "TailDrive":
+                case "Saddle":
+                    protection=65f;tolerance=13f;break;
+                case "Boom": case "TailDrive":
                     protection=53f;tolerance=10f;break;
                 case "Fin":
                     // The tail drive also fails if the fin loses enough HP.
@@ -57,6 +64,15 @@ namespace AH16N {
             plate.pierceTolerance=tolerance;
         }
         void LinkStructure(){
+            // Protect seated crew without changing the door opening, pilot hit
+            // volumes, or the game's treatment of dismounted pilots.
+            if(a.pilots!=null)foreach(var seat in a.pilots){
+                var armor=seat?seat.GetArmorProperties():null;
+                if(armor==null)continue;
+                AirframeArmor.Register(a,seat);
+                armor.pierceArmor=Mathf.Max(armor.pierceArmor,35f);
+                armor.pierceTolerance=Mathf.Max(armor.pierceTolerance,1.45f);
+            }
             var sections=a.GetComponentsInChildren<AeroPart>(true);
             panels=new Panel[sections.Length];
             for(int i=0;i<sections.Length;i++){
@@ -74,6 +90,14 @@ namespace AH16N {
                 piece.hulls=p.GetComponents<Collider>();
                 piece.key=mesh;
                 Reinforce(p,mesh);
+                switch(mesh){
+                    case "Cabin":
+                        AirframeArmor.Register(a,p,true);break;
+                    case "Keel":case "Nose":case "CoverL":case "CoverR":case "Cowl":
+                    case "Engine":case "Mast":case "Saddle":case "BowL":case "BowR":
+                    case "PostL":case "PostR":case "Gimbal":
+                        AirframeArmor.Register(a,p);break;
+                }
                 // These labels never change, even when the associated part breaks away.
                 piece.watchJoint=piece.skid||piece.wing||mesh=="Boom"||mesh=="Mast";
                 piece.affectsCanopy=mesh=="BowL"||mesh=="BowR";

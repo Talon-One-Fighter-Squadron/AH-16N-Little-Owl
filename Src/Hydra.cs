@@ -62,6 +62,10 @@ namespace AH16N {
             if(!rack||!__1.WeaponMount)return;
             var slots=__instance.hardpoints;
             int slot=slots!=null&&slots.Count==1?slots[0].HardpointIndex:-1;
+            if(LittleOwl.IsBird(__0)&&Cabin(__0.loadout) is WeaponMount cabin&&cabin){
+                if(!FitsCabin(cabin,slot,__1.WeaponMount))__1=Loadout.Mount.Empty;
+                return;
+            }
             if(__1.WeaponMount==rack){
                 if(!LittleOwl.IsBird(__0)||(uint)slot>1u)__1=Loadout.Mount.Empty;
             }else if(LittleOwl.IsBird(__0)&&HasPod(__0.loadout)&&!AllowedWithPod(slot,__1.WeaponMount))
@@ -72,8 +76,14 @@ namespace AH16N {
             if(!book||book.weaponMounts==null||book.aircraft==null)return;
             var owl=book.aircraft.Find(x=>x&&x.jsonKey==LittleOwl.Key);
             if(!owl||!owl.unitPrefab)return;
+            var kit=book.weaponMounts.Find(x=>x&&x.jsonKey==Transport.Id);
+            if(kit&&kit.info)kit.description=kit.info.description=AirWatch.Description;
             var sets=owl.unitPrefab.GetComponentInChildren<WeaponManager>(true)?.hardpointSets;
             if(sets==null||sets.Length!=7)return;
+            // The stock blanket exclusion cannot distinguish a squad from
+            // a hoist. Only the inner pair use the per-mount cabin rule.
+            sets[2].precludingHardpointSets.Remove(6);
+            sets[3].precludingHardpointSets.Remove(6);
             try{
                 if(!rack){
                     var source=book.weaponMounts.Find(x=>x&&x.jsonKey=="RocketPod1_single");

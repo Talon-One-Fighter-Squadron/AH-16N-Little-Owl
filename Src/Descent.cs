@@ -164,11 +164,14 @@ namespace AH16N {
             return true;
         }
         internal void Request(){
-            if(active||PickingUp||!Active||air.disabled||Time.time<lockout||team.ammo<=0)return;
+            if(active||stowing||PickingUp||!Active||air.disabled||Time.time<lockout||team.ammo<=0)return;
             PilotRequest();
             var reason=Condition();
             bool parked=reason=="ON FOOT";
             if(!parked&&reason!="READY"){Deny(reason);return;}
+            // Let the gunner sling the tube before using the normal exit pose.
+            // Request rechecks the landing zone after this short transition.
+            if(WeaponsRaised){stowing=true;return;}
             if(!Encyclopedia.Lookup.TryGetValue(GuardId,out var definition)||!definition.unitPrefab){Deny("KIT FAIL");return;}
             var floors=new V[2];
             float max=0;
@@ -191,7 +194,7 @@ namespace AH16N {
             }
             foreach(var trip in trips)if(trip!=null)trip.passenger=roster[trip.index];
             ArmAfterDeparture(parked);
-            group=new Perimeter();active=true;hauling=cut=landedDuringDrop=false;
+            group=new Perimeter{radio=radio};active=true;hauling=cut=landedDuringDrop=false;
             delivered=engaged=0;elapsed=stopAt=excess=0;
             walking=parked;
             if(walking){

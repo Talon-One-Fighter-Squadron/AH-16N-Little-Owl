@@ -1,7 +1,7 @@
 AH-16N LITTLE OWL
 Pilot notes for Nuclear Option 0.35
 
-v1.0.8.15
+v1.0.8.24
 
 APKWS
 Choose APKWS x10 (laser) on the main pylons. Each pod holds ten rockets.
@@ -28,7 +28,9 @@ Up is forward. Fly toward the large diamond to centre the pilot under
 the right-side hoist. Smaller diamonds mark other friendly pilots.
 The distance is horizontal. The pickup circle is 13 m on land and
 10 m in water. REPOSITION means the pilot needs a clearer route.
-If the basket is already down, keep it still while the pilot approaches.
+Keep the pilot inside the circle and the basket afloat for a water
+pickup. Small hover corrections are fine. The swimmer follows the rim
+as it drifts. Give the pilot time to grip the basket and climb in.
 
 With the cable out, OUT OF RANGE marks the bearing of the nearest
 friendly survivor beyond the 40 m rings, up to 500 m. Read the range
@@ -179,8 +181,9 @@ Use Fire Guns to fire both, even with another weapon selected.
 Use Fire to fire the selected weapon. The right display shows
 rounds remaining for each side. Check the weight before takeoff.
 
-Without APKWS, all four outboard stations remain available. Each main station
-takes up to four AGM-48s. The slim end rail accepts a pair. Strike
+With the cabin empty and no APKWS pods, all four outboard stations
+remain available. Each main station takes up to four AGM-48s.
+The slim end rail accepts a pair. Strike
 uses both for a maximum of twelve missiles across the aircraft.
 The extra equipment adds weight. Check fuel and takeoff mass.
 
@@ -190,10 +193,19 @@ Check terrain and clearance alongside the aircraft before dropping.
 
 Transport
 
-Select Transport or choose Infantry Squad in Cabin. The loadout
-exchanges the gun and store mounts for long seats and two rope
-guides. Six soldiers sit outside. Two ride in the cabin, including
-one in the observer's position.
+Select Transport or choose Infantry Squad in Cabin. Six soldiers
+sit outside and two ride in the cabin, including one in the
+observer's position. The benches take the place of the outboard
+stores. You can fit a GAU-19 under Left inboard, Right inboard or
+both. Each has 400 rounds. Check takeoff mass before adding fuel.
+Switch to FLIGHT and use Fire Guns to fire while SQUAD is selected.
+
+The two rear gunners carry FIM-92 Stingers with two rounds each.
+In flight each watches their own side for tracked hostile aircraft
+within 2 nautical miles. They need a clear path past the rotor and
+airframe. They fire automatically. Lock calls have a shared cooldown
+of ten seconds, so you may hear one call for several launches.
+The gunners continue to provide air defense after dismounting.
 
 Select the squad and use the normal Fire command. Allow space on
 both sides of the helicopter over clear, dry, solid ground.
@@ -220,9 +232,9 @@ If people remain aboard, stabilise and issue Fire again once the
 ropes are recovered.
 
 The team waits for the last landing, spreads out a little and guards
-the drop zone. Four soldiers have two AT-145 rounds each, in addition
-to their rifles. They can engage ground vehicles and OTB-31
-landing craft from 300 to 1,200 m using their side's visual contacts. They hold fire if blocked.
+the drop zone. Two soldiers carry two AT-145 rounds each. They can
+engage ground vehicles and OTB-31 landing craft from 300 to 1,200 m
+using their side's visual contacts. They hold fire if blocked.
 A carrier lowers the launcher after firing and waits at least eight
 seconds before selecting a second target. There is no resupply for
 the squad. Missiles can miss. The rifles are carried for the guard

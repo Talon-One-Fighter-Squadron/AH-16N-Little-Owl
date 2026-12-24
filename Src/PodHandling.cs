@@ -137,6 +137,7 @@ namespace AH16N {
                 }
             }else if(mount.jsonKey=="LB_GAU19_L"||mount.jsonKey=="LB_GAU19_R"){
                 GauDrive.Attach(go,mount.jsonKey=="LB_GAU19_L");
+                BenchCradle.Fit(__instance.part.parentUnit as Aircraft,__instance.HardpointIndex);
             }else if(mount.jsonKey=="IRMS1_double"){
                 var offset=go.transform.localPosition;offset.y=-.101f;
                 go.transform.localPosition=offset;

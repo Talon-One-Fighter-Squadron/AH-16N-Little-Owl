@@ -160,7 +160,8 @@ namespace AH16N {
                 return;
             }
             var section=a.GetComponent<Transport>();
-            if(section&&section.Active){
+            if(section&&section.Active&&(wm.currentWeaponStation==null||
+                    wm.currentWeaponStation.Weapons.Contains(section.team)||section.active||section.PickingUp)){
                 string note=section.Status;
                 var cue=note=="READY"||note=="ON FOOT"||note=="CLEAR"?green:note=="LINES"||note=="SLIDING"||note=="EXITING"?ice:amber;
                 plot.Mid(240,310,"SQUAD   "+section.team.ammo+" / 8",white,21);

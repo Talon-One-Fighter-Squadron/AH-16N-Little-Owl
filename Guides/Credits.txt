@@ -4,7 +4,8 @@ Independent aircraft mod for Nuclear Option by Shockfront Studios.
 The aircraft is a fictional scout inspired by Little Bird helicopters.
 
 The mod uses the installed game for its infantry uniforms, stores,
-projectiles, sounds and effects. The aircraft, cockpit, instruments,
+projectiles, weapon sounds and effects. The gunner lock calls are
+custom audio. The aircraft, cockpit, instruments,
 mounts, troop equipment and animation work are specific to this mod.
 The game, BepInEx and Blueprinter are required separately.
 

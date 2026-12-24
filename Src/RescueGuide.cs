@@ -89,10 +89,10 @@ namespace AH16N {
             bool below=RescueCable.Surface(probe,RescueCable.Limit+RescueCable.Hook+1,out var floor,out var normal,out bool wet);
             V bottom=floor+V.up*(wet?-.389f:.013f);
             bool high=!below||(top-bottom).magnitude>RescueCable.Limit+RescueCable.Hook;
-            bool down=!parked&&cable.Down;
+            bool down=!parked&&CanReach;
             if(down){bottom=cable.Base;wet=cable.Wet;high=false;}
             float reach=RescuePilot.PickupReach(wet);
-            bool settled=down?cable.Velocity.sqrMagnitude<1.45f:air.rb.GetPointVelocity(top).sqrMagnitude<1.45f;
+            bool settled=WithinPickupSpeed(wet,down?cable.Velocity:air.rb.GetPointVelocity(top));
             bool refresh=scan||Time.time>=routeAt||routePhase!=state||lastWet!=wet||lastDown!=down||lastHigh!=high;
             if(refresh){
                 routeAt=Time.time+.12f;routes.Clear();eligible.Clear();

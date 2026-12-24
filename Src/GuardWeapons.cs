@@ -7,6 +7,7 @@ using Q=UnityEngine.Quaternion;
 using static UnityEngine.Mathf;
 namespace AH16N {
     internal sealed partial class Perimeter {
+        internal LockNet radio;
         readonly List<TrackingInfo> reports=new List<TrackingInfo>(24);
         internal float nextClaim;
         internal bool Reserved(Sentry self,Unit candidate){
@@ -20,7 +21,7 @@ namespace AH16N {
         internal Unit FindVehicle(Sentry who){
             var hq=who.unit.NetworkHQ;
             if(!hq||Time.time<nextClaim)return null;
-            hq.GetTargetsWithinRange(reports,who.transform,Sentry.Radius,false);
+            hq.GetTargetsWithinRange(reports,who.transform,who.AA?AirArc.Radius:Sentry.Radius,false);
             float best=float.MaxValue;Unit pick=null;
             foreach(var t in reports){
                 if(t==null||!t.TryGetUnit(out Unit gv)||!who.InRange(gv))continue;
@@ -37,6 +38,8 @@ namespace AH16N {
         // Deliberately a game loadout. All tracks, projectile physics, hit
         // testing, damage, guidance, sound and effects come from Nuclear Option.
         internal const float Minimum=300,Radius=1200;
+        internal bool AA=>Rider.AntiAir(seat);
+        LockNotice call;
         // The OTB-31 is a landing craft in the ship catalogue. Larger ships
         // and unrecognized watercraft stay outside the squad's target set.
         internal static bool CanEngage(Unit u)=>u && (u is GroundVehicle ||
@@ -49,7 +52,8 @@ namespace AH16N {
         V lastAim;
         static MissileDefinition roundType;
         static bool warned;
-        static MissileDefinition Round(){
+        MissileDefinition Round(){
+            if(AA)return AirWatch.Round();
             if(roundType)return roundType;
             if(Encyclopedia.Lookup.TryGetValue("Missile_G2G",out var asset)&&asset is MissileDefinition builtIn)roundType=builtIn;
             if(!roundType){
@@ -65,13 +69,19 @@ namespace AH16N {
         V Eye=>transform.position+V.up*.457f;
         static V Centre(Unit g)=>g.rb?g.rb.worldCenterOfMass:g.transform.position;
         internal bool InRange(Unit vehicle){
+            if(AA){
+                if(!AirWatch.Hostile(unit,vehicle))return false;
+                V line=Centre(vehicle)-Eye;
+                return AirArc.Inside(line)&&AirArc.Ground(line);
+            }
             if(!CanEngage(vehicle)||vehicle.disabled||!vehicle.NetworkHQ||!unit||unit.disabled||!unit.NetworkHQ||
                 vehicle.NetworkHQ==unit.NetworkHQ||!unit.NetworkHQ.IsTargetPositionAccurate(vehicle,75))return false;
             var delta=Centre(vehicle)-Eye;
             return !(delta.sqrMagnitude<Minimum*Minimum||delta.sqrMagnitude>Radius*Radius);
         }
         internal bool Unobstructed(Unit vehicle)=>
-            !Physics.Linecast(Eye,Centre(vehicle),PhysicsLayers.StaticsMask,QueryTriggerInteraction.Ignore);
+            AA?AirWatch.Clear(Eye,Centre(vehicle)):
+                !Physics.Linecast(Eye,Centre(vehicle),PhysicsLayers.StaticsMask,QueryTriggerInteraction.Ignore);
         internal bool Visible(Unit vehicle)=>InRange(vehicle)&&Unobstructed(vehicle);
         bool ClearLane(V from,V direction){
             foreach(var mate in detail.soldiers){
@@ -89,7 +99,8 @@ namespace AH16N {
             if(victim){
                 if(Visible(victim))obscured=0;
                 else if(obscured<=0)obscured=now;
-                if(victim.disabled||obscured>0&&now-obscured>.66f||now-started>10.5f){
+                if(victim.disabled||obscured>0&&now-obscured>.66f||now-started>10.5f||
+                    AA&&draw>.02f&&Q.Angle(facing,FlatHeading(Centre(victim)-Eye,facing))>65){
                     victim=null;reloadAt=Max(reloadAt,now+1.65f);settled=0;return;
                 }
                 if(!moving&&draw<.02f&&Q.Angle(facing,FlatHeading(Centre(victim)-Eye,facing))>29)
@@ -100,6 +111,7 @@ namespace AH16N {
             var found=detail.FindVehicle(this);
             if(!found)return;
             victim=found;
+            call=default;
             detail.nextClaim=now+.513f;
             started=now;obscured=settled=0;
             StepTo(FlatHeading(Centre(found)-Eye,facing),true);
@@ -108,11 +120,12 @@ namespace AH16N {
         void Present(ref Rider.Move move,float dt){
             float now=Time.time;
             bool engage=victim&&!victim.disabled&&rounds>0;
+            if(AA&&engage&&(obscured>0||Q.Angle(facing,FlatHeading(Centre(victim)-Eye,facing))>65))engage=false;
             if(engage){
                 V dir=(Centre(victim)-person.Root.position-V.up*.607f).normalized;
                 // Match the launch socket on the game's Emplacement1_ATGM. A
                 // horizontal transform makes this prefab scrape the runway.
-                V aim=V.RotateTowards(dir,V.up,10*Deg2Rad,0);
+                V aim=AA?dir:V.RotateTowards(dir,V.up,10*Deg2Rad,0);
                 if(lastAim.sqrMagnitude<.5f||draw<.003f)lastAim=aim;
                 else lastAim=V.RotateTowards(lastAim,aim,dt*1.83f,0);
             }
@@ -126,10 +139,11 @@ namespace AH16N {
         }
         void TryLaunch(float now){
             if(!victim||moving||draw<.999f||settled<.48f||rounds<=0||now<reloadAt||
-                !unit||unit.disabled||!unit.IsServer||!person.HasTube||!Spawner.i)return;
+                !unit||unit.disabled||!unit.IsServer||!person.HasTube||!Spawner.i||call.Waiting(victim,now))return;
             var origin=person.TubeEnd;var look=person.TubeLook;
             V forward=look*V.forward;
-            if(!Visible(victim)||!ClearLane(origin,forward)||V.Angle(forward,Centre(victim)-origin)>14.2f){
+            if(!Visible(victim)||!ClearLane(origin,forward)||V.Angle(forward,Centre(victim)-origin)>(AA?3f:14.2f)||
+                AA&&!AirWatch.SafeLock(person,unit,victim)){
                 settled=0;
                 // Do not stay in a blocked shooting animation. Fold the launcher
                 // and let the nearest member with a clear view take the contact.
@@ -138,12 +152,14 @@ namespace AH16N {
             }
             var prefab=Round();
             if(!prefab){victim=null;return;}
-            var missile=Spawner.i.SpawnMissile(prefab,origin+forward*.34f,look,V.zero,victim,unit);
+            if(AA&&call.Hold(detail.radio,seat,victim,now))return;
+            var missile=AA?AirWatch.Fire(person,unit,victim,V.zero):
+                Spawner.i.SpawnMissile(prefab,origin+forward*.34f,look,V.zero,victim,unit);
             if(!missile){victim=null;reloadAt=now+1.52f;return;}
             inFlight=missile;lastVictim=victim;victim=null;
             rounds--;shock=1;settled=0;
             waitAfterShot=now+.53f;reloadAt=now+8f;nextStep=now+2.82f;
-            LittleOwl.Log.LogInfo("Team "+unit.persistentID.Id+" AT-145 #"+missile.persistentID.Id+
+            LittleOwl.Log.LogInfo("Team "+unit.persistentID.Id+(AA?" FIM-92 IRM-S2 #":" AT-145 #")+missile.persistentID.Id+
                 " to "+lastVictim.definition.jsonKey+" #"+lastVictim.persistentID.Id+" at "+
                 V.Distance(origin,lastVictim.transform.position).ToString("F0")+" m, remaining "+rounds);
         }

@@ -12,3 +12,4 @@
 *.bin binary
 *.weights binary
 *.bytes binary
+*.pcm binary

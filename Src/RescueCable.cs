@@ -11,6 +11,10 @@ namespace AH16N {
         const float centre=.238f;
         readonly Transform head,box;
         readonly Aircraft aircraft;
+        readonly FlightDeck deck;
+        BasketSwing swing;
+        Vector2 shownTilt;
+        float payoutTime;
         readonly LineRenderer wire;
         readonly V[] wirePoints=new V[17];
         readonly Material finish;
@@ -36,6 +40,7 @@ namespace AH16N {
         }
         internal RescueCable(Aircraft a,Transform arm,Transform cradle){
             aircraft=a;head=arm;box=cradle;
+            deck=a.GetComponent<FlightDeck>();
             var g=new GameObject("Winch cable"){layer=14};g.transform.SetParent(head,false);
             wire=g.AddComponent<LineRenderer>();wire.useWorldSpace=true;
             wire.widthMultiplier=.016f;wire.numCornerVertices=2;wire.numCapVertices=2;
@@ -51,13 +56,40 @@ namespace AH16N {
             wire.sharedMaterial=finish;wire.positionCount=wirePoints.Length;
             Park();
         }
-        internal void Park(){
+        internal void Park(bool releasing=false){
+            swing=default;
+            if(releasing)payoutTime=Time.time;
+            else shownTilt=Vector2.zero;
             Paid=Dock;reel=0;Tension=0;Down=Wet=false;Rest=0;Buoyancy=Draft=flat=0;normal=V.up;
             rotation=head.rotation;
             var b=head.position-head.up*(Hook+Paid);
             cg=(b+head.up*centre).ToGlobalPosition();lastTop=head.position.ToGlobalPosition();
             velocity=aircraft.rb?aircraft.rb.GetPointVelocity(head.position):V.zero;
-            box.SetPositionAndRotation(b,rotation);wire.enabled=false;
+            if(!releasing)box.SetPositionAndRotation(b,rotation);
+            wire.enabled=false;
+        }
+        internal void StepDocked(float dt){
+            if((deck&&deck.RailsDown>0)||aircraft.radarAlt<.08f){
+                swing.Settle(dt);
+                return;
+            }
+            var v=aircraft.rb.GetPointVelocity(head.position);
+            swing.Step(dt,v,Q.Inverse(head.rotation),aircraft.GetWindVelocity(),Physics.gravity);
+        }
+        internal void StopDocked(){
+            swing=default;
+        }
+        internal void DrawDocked(){
+            if(!swing.Moving&&shownTilt.sqrMagnitude==0)return;
+            Vector2 next=swing.Sample((Time.time-Time.fixedTime)/Time.fixedDeltaTime);
+            if(next.sqrMagnitude>0&&(next-shownTilt).sqrMagnitude<1e-9f)return;
+            shownTilt=next;
+            // Both parts share the aircraft parent. Keep the hook tip seated
+            // in the snubber, including between physics steps.
+            var mount=head.localRotation;
+            var tilt=mount*BasketSwing.Rotation(next);
+            var socket=head.localPosition-mount*V.up*Dock;
+            box.SetLocalPositionAndRotation(socket-tilt*V.up*Hook,tilt);
         }
         // Six independent volumes at the centres of the Blender flotation
         // packs. Fraction submerged follows the rounded ends of the section.
@@ -205,7 +237,15 @@ namespace AH16N {
             var q=rotation;
             if(Paid<.56f){
                 float k=SmoothStep(0,1,InverseLerp(Dock,.56f,Paid));
-                b=V.Lerp(a-head.up*(Paid+Hook),b,k);q=Q.Slerp(head.rotation,q,k);
+                var guide=head.rotation;
+                if(shownTilt.sqrMagnitude>0){
+                    // Only carry the last rendered tilt through the first
+                    // fraction of payout. An immediate recall must also settle.
+                    float t=(Time.time-payoutTime)/.4f;
+                    if(t>=1)shownTilt=Vector2.zero;
+                    else guide*=BasketSwing.Rotation(shownTilt*SmoothStep(1,0,t));
+                }
+                b=V.Lerp(a-head.up*Paid-guide*V.up*Hook,b,k);q=Q.Slerp(guide,q,k);
             }
             box.SetPositionAndRotation(b,q);
             bool show=Paid>Dock+.001f;

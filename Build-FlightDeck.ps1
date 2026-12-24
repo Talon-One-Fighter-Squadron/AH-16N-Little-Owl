@@ -32,6 +32,12 @@ if(Test-Path -LiteralPath $basket -PathType Leaf){$options+="-resource:$basket,O
 $hydra=Join-Path $PSScriptRoot 'Baked\OwlHydra.bytes'
 if(!(Test-Path -LiteralPath $hydra -PathType Leaf)){throw "Missing M261 art resource."}
 $options+="-resource:$hydra,OwlHydra.bytes"
+foreach($side in 'Port','Starboard'){
+    $name="OwlLock$side.pcm"
+    $voice=Join-Path $PSScriptRoot "Baked\$name"
+    if(!(Test-Path -LiteralPath $voice -PathType Leaf)){throw "Missing crew audio $name"}
+    $options+="-resource:$voice,$name"
+}
 & $dotnet $compiler.FullName @options
 if($LASTEXITCODE){throw 'The flight-deck build failed.'}
 Get-FileHash -LiteralPath $dll -Algorithm SHA256

@@ -117,8 +117,9 @@ namespace AH16N {
             }
             int s=Side(lastPose.idx);
             V shoulder=poseP[s>0?10:4];
-            V upper=tube.localPosition+tube.localRotation*new V(0,-.092f,.372f);
-            V lower=tube.localPosition+tube.localRotation*new V(0,-.092f,-.289f);
+            bool aa=AntiAir(lastPose.idx);
+            V upper=tube.localPosition+tube.localRotation*(aa?new V(-.033f*s,-.048f,.190f):new V(0,-.092f,.372f));
+            V lower=tube.localPosition+tube.localRotation*(aa?new V(0,-.049f,-.546f):new V(0,-.092f,-.289f));
             V top=shoulder+poseR[1]*new V(s*.018f,.025f,-.062f);
             V bottom=poseP[1]+poseR[1]*new V(.119f*s,-.029f,-.137f);
             web.Hang(upper,top+(top-upper)*.56f,bottom+(bottom-lower)*.51f,lower,s);

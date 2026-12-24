@@ -53,6 +53,10 @@ namespace AH16N {
         }
         Walk last,walk;
         V walkingVelocity;
+        const float SwimCruise=1.05f, HandReach=.30f;
+        V gripOffset,railVelocity;
+        GlobalPosition lastEdge;
+        float gripDepth;
         float step,lastTick,aboard;
         bool owned;
         bool Captured=>caught(p);
@@ -168,7 +172,7 @@ namespace AH16N {
             // Keep yaw planar even when the two headings are exactly opposed.
             // Inside a short stride a moving basket may require backing up.
             V inward=Flat(rot*V.right)*-side;
-            float heading=LerpAngle(Atan2(inward.x,inward.z)*Rad2Deg,Atan2(line.x,line.z)*Rad2Deg,Ease(gap,.17f,.67f));
+            float heading=LerpAngle(Atan2(inward.x,inward.z)*Rad2Deg,Atan2(line.x,line.z)*Rad2Deg,(Water?Ease(gap,.56f,1.13f):Ease(gap,.17f,.67f)));
             if(Water){
                 float yaw=SmoothDampAngle(walk.face.eulerAngles.y,heading,ref turnSpeed,.215f,131,dt);
                 walk.face=Q.Euler(0,yaw,0);
@@ -176,27 +180,59 @@ namespace AH16N {
             float alignment=V.Dot(walk.face*V.forward,line);
             // Two speed pulses per stroke. The arm pull is gentler than the
             // kick, with momentum carrying the pilot through the glide.
-            float kick=Water?1+walk.stroke*(.135f*Cos(walk.phase-4.86f)+.15f*Cos(2*walk.phase-3.48f)):1;
-            float target=(Water?.8f*kick:1.56f)*Ease(gap,-.04f,.64f);
-            target*=Lerp(Lerp(.56f,1,Clamp01(alignment)),InverseLerp(-.14f,.82f,alignment),Ease(gap,.49f,.76f));
-            step=MoveTowards(step,target,dt*(Water?1.23f:3.5f));
-            float dist=Min(step*dt,gap);
-            if(!Stand(here+line*dist,Water,out V newpos,out V n)||Abs(newpos.y-here.y)>.27f)return false;
+            V travel;float dist=0;
+            if(Water){
+                float kick=1+walk.stroke*(.135f*Cos(walk.phase-4.86f)+.15f*Cos(2*walk.phase-3.48f));
+                // Track the rail itself, including yaw. Filter out the small
+                // oscillations from the floats and survive world origin shifts.
+                if(last.time>0){
+                    V drift=Flat(goal-lastEdge.ToLocalPosition())/dt;
+                    railVelocity=V.Lerp(railVelocity,V.ClampMagnitude(drift,1.1f),1-Exp(-dt*7f));
+                }
+                lastEdge=goal.ToGlobalPosition();
+                // A braking curve relative to the sea can reach equilibrium
+                // just short of a receding basket. Finish the last stroke in
+                // rail space, with a bounded kick and a separate sideways scull.
+                float closing=V.Dot(line,railVelocity);
+                float effort=Ease(closing,.24f,.96f)*Ease(alignment,.32f,.89f);
+                float cruise=(SwimCruise+.22f*effort)*kick*InverseLerp(-.14f,.82f,alignment);
+                V stroke=line*cruise;
+                V scull=railVelocity+V.ClampMagnitude((diff-railVelocity*dt)*2.35f,.83f);
+                V desired=V.Lerp(scull,stroke,Ease(gap,.54f,1.22f));
+                V swim=V.MoveTowards(walkingVelocity,V.ClampMagnitude(desired,1.36f),dt*Lerp(2.75f,1.23f,Ease(gap,.4f,1.36f)));
+                travel=swim*dt;
+                step=swim.magnitude;
+            }else{
+                float target=1.56f*Ease(gap,-.04f,.64f);
+                target*=Lerp(Lerp(.56f,1,Clamp01(alignment)),InverseLerp(-.14f,.82f,alignment),Ease(gap,.49f,.76f));
+                step=MoveTowards(step,target,dt*3.5f);
+                dist=Min(step*dt,gap);
+                travel=line*dist;
+            }
+            if(!Stand(here+travel,Water,out V newpos,out V n)||Abs(newpos.y-here.y)>.27f)return false;
             V off=V.up*(Water?.16f:.43f);
             if(Physics.Linecast(here+off,newpos+off,PhysicsLayers.StaticsMask|PhysicsLayers.ShipsMask,QueryTriggerInteraction.Ignore))return false;
             walk.up=V.Slerp(walk.up,n,dt*9);
             walk.floor=newpos.ToGlobalPosition();
-            walkingVelocity=line*(dist/Max(dt,.0001f));
+            walkingVelocity=travel/Max(dt,.0001f);
             if(Water){
                 // Scull in place until facing the basket. Begin braking
                 // before reaching for the rail, even with a moving basket.
-                float drive=Ease(step*alignment,.08f,.56f)*Ease(gap,.36f,1.48f);
+                float drive=Ease(V.Dot(walkingVelocity,walk.face*V.forward),.08f,.56f)*Ease(gap,.34f,1.26f);
                 walk.stroke=SmoothDamp(walk.stroke,drive,ref strokeSpeed,.235f,4f,dt);
                 walk.phase+=dt*Lerp(TreadRate,3.62f,walk.stroke);
             }else walk.phase+=dist*(2*PI/1.28f)*(alignment<-.1f?-1:1);
-            walk.gait=MoveTowards(walk.gait,Clamp01(step/(Water?.85f:1.3f)),dt*3.5f);
-            AtSide=Flat(goal-newpos).sqrMagnitude<.085f*.085f&&step<.23f&&
-                V.Dot(walk.face*V.forward,inward.normalized)>.92f&&walk.time>.42f;
+            walk.gait=MoveTowards(walk.gait,Clamp01(step/(Water?SwimCruise:1.3f)),dt*3.5f);
+            // The water-side grip is a reach from a moving swimmer. Requiring
+            // a full stop before reaching the rail makes a slow drift outrun them.
+            V miss=Flat(newpos-goal);
+            bool reached=Water?miss.sqrMagnitude<=HandReach*HandReach:
+                miss.sqrMagnitude<.085f*.085f&&step<.23f;
+            AtSide=reached&&V.Dot(walk.face*V.forward,inward.normalized)>.92f&&walk.time>.42f;
+            if(Water&&AtSide){
+                gripOffset=miss;
+                gripDepth=newpos.y-bottom.y;
+            }
             return true;
         }
         void RestoreBones(){
@@ -213,6 +249,24 @@ namespace AH16N {
             V up=V.Slerp(last.up,walk.up,f);
             Q face=Q.Slerp(last.face,walk.face,f);
             if(Water&&u>0&&u<.79f){
+                // Keep the reach continuous from the last swimming pose.
+                // Once held, the hands travel with the basket while the body
+                // closes the remaining few centimetres before the pull-up.
+                // Carry the last kick into the pull. Match the incoming speed
+                // at first contact and the speed of the basket at the end.
+                const float catchEnd=.155f;
+                float progress=Clamp01(u/catchEnd);
+                V momentum=V.ClampMagnitude(walkingVelocity-railVelocity,1.08f)*(catchEnd*SeatTime);
+                V hold=Edge(box.position,box.rotation,side)+gripOffset*(1-Ease(u,0,catchEnd))
+                     +momentum*(progress*(1-progress)*(1-progress));
+                hold.y=here.y+Clamp(box.position.y+gripDepth-here.y,-.15f,.15f);
+                // The swimmer is interpolated a fraction of a physics tick
+                // behind the rail. Continue that motion through the handoff
+                // instead of holding the last pose for one rendered frame.
+                float elapsed=u*SeatTime;
+                float lag=Clamp(Time.fixedDeltaTime-(Time.time-Time.fixedTime),0,Time.fixedDeltaTime);
+                hold-=railVelocity*(lag*(1-Ease(elapsed,0,.16f)));
+                here=V.Lerp(here+walkingVelocity*Min(elapsed,.10f),hold,Ease(elapsed,0,.10f));
                 // A turn can still have momentum on first contact. Bring
                 // the chest square to the rail with the incoming yaw rate.
                 const float settle=.17f;

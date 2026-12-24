@@ -107,6 +107,7 @@ namespace AH16N {
                 if(observer)Hide(observer.transform);
             }
             riders=new Rider[8];
+            BenchCradle.Fit(a,2);BenchCradle.Fit(a,3);
             BeginRoster();
             for(int i=0;i<8;i++){
                 var person=riders[i]=new Rider(prefab,team.transform,true);
@@ -117,6 +118,7 @@ namespace AH16N {
         }
         internal void Unfit(){
             if(riders==null)return;
+            BenchCradle.Remove(air,2);BenchCradle.Remove(air,3);
             Finish();EndRoster();group=null;RemoveCue();
             foreach(var g in removed)if(g)g.SetActive(true);
             foreach(var g in added)if(g)g.SetActive(false);
@@ -131,14 +133,16 @@ namespace AH16N {
             if(active){Cycle(Min(Time.deltaTime,.12f));DrawCue();return;}
             if(Time.time>=lockout)Status=Condition();
             Recall(Time.deltaTime);
+            WatchSky();
             DrawCue();
             for(int i=0;i<8;i++){
                 var person=riders[i];
                 if(person==null||!person.Root)continue;
                 if(Seating(i,person))continue;
-                person.Sit(i,transform,Time.time);
+                if(!Rider.AntiAir(i)||!CoverSeat(roster[i],person))person.Sit(i,transform,Time.time);
                 person.Render();
             }
+            if(stowing&&!WeaponsRaised){stowing=false;Request();}
         }
     }
 }

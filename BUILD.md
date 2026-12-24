@@ -11,6 +11,8 @@ For normal play, [install the release ZIP](README.md#install). The steps below a
 | `Baked` | Original aircraft geometry, pivot and sensor data, dispenser positions and custom rig weights |
 | `Guides` | The text files shipped with the aircraft |
 
+The plugin embeds the two crew lock calls from `Baked/OwlLockPort.pcm` and `Baked/OwlLockStarboard.pcm`. Both are 24 kHz mono, signed 16-bit little-endian PCM without a header.
+
 Stock stores, sounds and infantry appearances resolve against the installed game. `SeatRig.weights` holds animation weights for the installed infantry mesh. The alternate rig in `Model/trooper.py` is part of the mod. No game installation files, third-party mods, or reference models are included.
 
 ## Windows build

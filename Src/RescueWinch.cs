@@ -37,6 +37,16 @@ namespace AH16N {
         RescueWake wake;
         readonly List<GameObject> hidden=new List<GameObject>();
         readonly List<MeshCollider> plates=new List<MeshCollider>();
+        // The reticle and winch must agree on the speed of the basket.
+        const float WaterSpeed=1.8f, SwimGrace=1.25f;
+        static bool WithinPickupSpeed(bool water,V velocity)=>
+            velocity.sqrMagnitude<(water?WaterSpeed*WaterSpeed:1.45f);
+        // Wet describes the surface below, even when the basket is in air.
+        // Let an already claimed swimmer follow a bobbing float. The initial
+        // approach still requires sustained water contact and a clear path.
+        bool Afloat=>cable.Wet&&cable.Draft>=.12f&&Abs(cable.Velocity.y)<1.05f;
+        bool CanReach=>cable.Down||(state==Phase.Approach&&Afloat);
+        float gripLost;
         float lastFire=-10,nextSearch,timer,weight,slow,hold;
         bool active;
         internal bool Equipped=>active&&air&&mount&&davit&&box;
@@ -119,7 +129,7 @@ namespace AH16N {
             if(state==Phase.Docked){
                 var ground=GetComponent<GroundRecovery>();
                 if(ground&&ground.Busy){Notify("Pilot boarding   /   Hold position");return;}
-                cable.Park();Enter(Phase.Lowering);nextSearch=Time.time;hold=0;
+                cable.Park(true);Enter(Phase.Lowering);nextSearch=Time.time;hold=0;
                 Notify("Basket lowering   /   Fire to recall");
             }else if(state==Phase.Lowering||state==Phase.Ready||state==Phase.Approach){
                 ReleasePilot();Enter(Phase.Recall);Notify("Basket returning");
@@ -139,9 +149,10 @@ namespace AH16N {
             if(!Equipped){Remove();return;}
             if(!Live){
                 if(state!=Phase.Docked)Cancel();
+                else cable.StopDocked();
                 return;
             }
-            if(state==Phase.Docked)return;
+            if(state==Phase.Docked){cable.StepDocked(Time.fixedDeltaTime);return;}
             float dt=Time.fixedDeltaTime;timer+=dt;
             if(rider!=null&&!rider.Valid){
                 ReleasePilot();Enter(Phase.Recall);
@@ -149,7 +160,7 @@ namespace AH16N {
             bool up=state==Phase.Recall||state==Phase.Raise||state==Phase.Transfer;
             if(rider!=null)weight=rider.Mass*(state==Phase.Board?SmoothStep(0,1,InverseLerp(.26f,1.84f,timer)):state==Phase.Approach?0:1);
             cable.Step(dt,up,weight);
-            bool quiet=cable.Down&&cable.Velocity.sqrMagnitude<1.45f;
+            bool quiet=CanReach&&WithinPickupSpeed(cable.Wet,cable.Velocity);
             slow=quiet?0:slow+dt;
             switch(state){
                 case Phase.Lowering:
@@ -164,13 +175,23 @@ namespace AH16N {
                     }
                     break;
                 case Phase.Approach:
-                    if(slow>.27f||timer>26||rider.Water!=cable.Wet||!rider.Advance(cable.Base,cable.Orientation,dt)){
+                    bool escaped=rider.Water?(slow>SwimGrace||cable.Gap>.54f):slow>.27f;
+                    if(escaped||timer>26||rider.Water!=cable.Wet||!rider.Advance(cable.Base,cable.Orientation,dt)){
                         ReleasePilot();nextSearch=Time.time+1;Enter(Phase.Lowering);break;
                     }
-                    if(rider.AtSide&&quiet)Enter(Phase.Board);
+                    if(rider.AtSide&&quiet){gripLost=0;Enter(Phase.Board);}
                     break;
                 case Phase.Board:
-                    if(slow>.16f&&timer<1.14f){
+                    // After a hand is on the rail, ordinary drift is shared.
+                    // Still release before seating if pulled clear or towed hard.
+                    if(rider.Water&&timer<1.14f){
+                        // A braced swimmer is moving with the rail. Tolerate a
+                        // brief swing under load, but never relax the water check.
+                        float towLimit=weight>=rider.Mass*.2f?3.6f:2.7f;
+                        bool pulled=cable.Draft<.05f||cable.Velocity.sqrMagnitude>towLimit*towLimit;
+                        gripLost=pulled?gripLost+dt:0;
+                    }
+                    if(timer<1.14f&&(rider.Water?(!cable.Wet||gripLost>.24f||cable.Gap>.54f):slow>.16f)){
                         ReleasePilot();nextSearch=Time.time+1;Enter(Phase.Lowering);break;
                     }
                     if(timer>=RescuePilot.SeatTime&&rider.InBasket){
@@ -201,7 +222,7 @@ namespace AH16N {
         void LateUpdate(){
             if(!Equipped){if(active)Remove();return;}
             foreach(var plate in plates)if(plate&&plate.enabled)plate.enabled=false;
-            if(state==Phase.Docked){UpdateGuide();return;}
+            if(state==Phase.Docked){cable.DrawDocked();UpdateGuide();return;}
             cable.Draw();
             if(rider!=null&&rider.Valid){
                 float renderTime=Max(0,timer-Time.fixedDeltaTime+Clamp(Time.time-Time.fixedTime,0,Time.fixedDeltaTime));

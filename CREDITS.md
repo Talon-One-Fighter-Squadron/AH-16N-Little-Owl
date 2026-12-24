@@ -2,7 +2,7 @@
 
 An independent helicopter mod for [Nuclear Option](https://store.steampowered.com/app/2168680/Nuclear_Option/) by Shockfront Studios.
 
-The mod uses the installed game for infantry uniforms, stock munitions, sounds and effects. The helicopter and cockpit were built in Blender. The release includes the aircraft blueprint, companion plugin and pilot documentation.
+The mod uses the installed game for infantry uniforms, stock munitions, weapon sounds and effects. The two gunner lock calls are custom audio. The helicopter and cockpit were built in Blender. The release includes the aircraft blueprint, companion plugin and pilot documentation.
 
 ## Tools and modding references
 

@@ -14,6 +14,10 @@ namespace AH16N {
         internal float health=float.PositiveInfinity,reloadAt;
         internal Missile inFlight;
         internal Unit lastVictim;
+        internal Unit airTarget;
+        internal LockNotice call;
+        internal V airAim;
+        internal float airDraw,airHeld,airShock,airSettle;
         internal float seatTime;
         internal Passenger(int slot){seat=slot;rounds=Rider.Specialist(slot)?2:0;}
         internal bool OnFoot=>outside&&outside.CanReturn;
@@ -45,6 +49,9 @@ namespace AH16N {
         bool PickupCue=>collecting||Time.time<noticeUntil;
         float PickupOpacity=>collecting?1:SmoothStep(0,1,(noticeUntil-Time.time)/.38f);
         void BeginRoster(){
+            PrepareRadio();
+            radio=new LockNet(ReportLock);
+            stowing=false;scanAfter=0;
             roster=new Passenger[8];for(int i=0;i<8;i++)roster[i]=new Passenger(i);
             canCollect=collecting=interrupted=false;
             queryAt=clearTime=landTime=noticeUntil=allowNext=0;
@@ -52,6 +59,8 @@ namespace AH16N {
             for(int i=0;i<8;i++)retrySeat[i]=0;
         }
         void EndRoster(){
+            EndRadio();
+            sky.Clear();stowing=false;
             ForgetCapture();
             if(roster!=null)foreach(var p in roster)if(p.outside)p.outside.StandDown();
             roster=null;collecting=canCollect=false;noticeUntil=0;
@@ -235,7 +244,7 @@ namespace AH16N {
             strength.SetValue(team,(float)team.ammo);
             if((bool)passive.GetValue(team))air.ModifyCaptureStrength(1);
             RefreshPassengers();
-            LittleOwl.Log.LogInfo("Squad returned seat "+i+", aboard "+team.ammo+", AT remaining "+passenger.rounds);
+            LittleOwl.Log.LogInfo("Squad returned seat "+i+", aboard "+team.ammo+", launcher rounds remaining "+passenger.rounds);
             return true;
         }
     }

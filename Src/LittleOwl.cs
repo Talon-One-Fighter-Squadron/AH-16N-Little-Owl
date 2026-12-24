@@ -7,7 +7,7 @@ using UnityEngine;
 using NuclearOption.PhysicalHUD;
 
 namespace AH16N {
-    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.8.15")]
+    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.8.24")]
     [BepInDependency("com.nikkorap.blueprinter",BepInDependency.DependencyFlags.SoftDependency)]
     public sealed partial class LittleOwl:BaseUnityPlugin {
         const string Id="local.littleowl.flightdeck";
@@ -32,6 +32,7 @@ namespace AH16N {
                 new ConfigDescription("Smoothing time in milliseconds for small collective movements. Big steps and both stops stay immediate. Zero turns it off.",
                     new AcceptableValueRange<int>(0,70)));
             patches=new Harmony(Id);
+            AirframeArmor.Install(patches);
             Hydra.Install(patches);
             Patch(typeof(UnitRegistry),"RegisterUnit",nameof(PilotRegistered),true);
             Patch(typeof(UnitRegistry),"Clear",nameof(ForgetPilots),true);
@@ -76,7 +77,8 @@ namespace AH16N {
         }
         void OnDestroy(){
             UnitRegistry.onUnitDisabled-=PilotRemoved;
-            ForgetPilots();patches?.UnpatchSelf();BasketArt.Release();Hydra.Release();
+            ForgetPilots();patches?.UnpatchSelf();BasketArt.Release();Hydra.Release();StingerArt.Release();
+            Transport.ReleaseRadio();
         }
         void Patch(Type type,string method,string callback,bool after=false){
             var target=AccessTools.Method(type,method);

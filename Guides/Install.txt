@@ -1,4 +1,4 @@
-AH-16N Little Owl   /   APKWS and squad recovery   /   1.0.8.15
+AH-16N Little Owl   /   Armed transport and sea rescue   /   1.0.8.24
 Nuclear Option   /   Windows x64   /   single-player
 
 Exit Nuclear Option. Back up the previous Little Owl folder outside

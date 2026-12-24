@@ -67,7 +67,7 @@ namespace AH16N {
         public Rider(Transform prefab,Transform parent,bool clone){
             Root=clone?UnityEngine.Object.Instantiate(prefab,parent,false):prefab;
             Root.name="Owl passenger";
-            seal=Root.Find("LB_NeckSeal");tube=Root.Find("LB_TubeKit");
+            seal=Root.Find("LB_NeckSeal");tubeKit=Root.Find("LB_TubeKit");
             // Keep the fabric matte under deck floodlights. This override stays
             // local to the neck gaiter, separate from the game uniform and seats.
             if(seal){
@@ -187,8 +187,17 @@ namespace AH16N {
         // frame. Invalidate the seated pose on all other animation paths.
         int seated=-1;
         public void Sit(int idx,Transform air,float now){
+            SitArmed(idx,air,now,V.zero,0,0);
+        }
+        public void SitArmed(int idx,Transform air,float now,V worldDirection,float draw,float shock){
             Place(air.TransformPoint(Seat(idx)),air.rotation*Facing(idx),Size(idx));
             var move=new Move{idx=idx,now=now,frontSeat=idx==6,seatTuck=idx==6?1f:0f};
+            if(draw>0&&AntiAir(idx)){
+                move.sight=Q.Inverse(Root.rotation)*worldDirection;
+                move.vertical=V.up;
+                move.draw=Clamp01(draw);
+                move.shock=Clamp01(shock);
+            }
             AnimatePose(in move,seated==idx&&fallen==null&&native);
             seated=fallen==null?idx:-1;
         }
@@ -215,21 +224,28 @@ namespace AH16N {
             if(m.dismount)pitch+=12*Sin(PI*m.stepOff);
             float twist=Sin(stride)*m.run*6+m.kneel*(-11+4*Sin(.81f*now+seed));
             twist+=m.patrol*7.5f*Sin(now*.88f+seed)*Sin(.337f*now+seed);
-            twist=Lerp(twist,-4f*Side(idx),m.draw);pitch+=m.draw*1.5f-2.24f*m.shock;
+            bool tracking=AntiAir(idx)&&m.draw>0&&m.sight.sqrMagnitude>.25f;
+            if(!tracking){
+                twist=Lerp(twist,-4f*Side(idx),m.draw);pitch+=m.draw*1.5f-2.24f*m.shock;
+            }
             Q chest=Q.Euler(pitch+m.leanForward,twist+m.twistBody,
                 m.leanSide+1.25f*Sin(now*.9f+seed)+2*Sin(stride)*m.run);
             Q upright=m.vertical.sqrMagnitude>.1f?Q.Slerp(Q.identity,Q.FromToRotation(V.up,m.vertical),.81f):Q.identity;
             chest=upright*chest;
             V basePos=Dir(1);
+            if(tracking)chest=TrackSky(in m,upright,chest,breath,ref basePos);
             Bone(0,V.zero,Q.identity);Bone(1,basePos,chest);
-            V Upper(int i)=>basePos+chest*(Dir(i)-basePos);
+            V Upper(int i)=>basePos+chest*(Dir(i)-Dir(1));
             float scan=m.dismount?ready:m.reach;
             float watch=Lerp(look[idx]+gaze,4*Sin(now*1.3f+seed),scan);
             watch=Lerp(watch,gaze*1.4f+4*Sin(now*.4f+seed),m.kneel);
             Q head=Q.Euler(m.lookDown+Lerp(5+1.3f*breath,21,scan)-16*m.release+4*m.landing,
                 watch+m.watchSide,1.5f*Sin(seed+now*.53f));
             Q skull=chest*head;
-            if(m.draw>.001f&&m.sight.sqrMagnitude>.25f)skull=Q.Slerp(skull,Q.LookRotation(m.sight,m.vertical)*Q.Euler(3,0,-Side(idx)*7),Blend(m.draw));
+            if(m.draw>.001f&&m.sight.sqrMagnitude>.25f){
+                float focus=tracking?Blend(m.draw/.68f):Blend(m.draw);
+                skull=Q.Slerp(skull,Q.LookRotation(m.sight,m.vertical.sqrMagnitude>.5f?m.vertical:V.up)*Q.Euler(3,0,-Side(idx)*7),focus);
+            }
             Bone(2,Upper(2),skull);
             if(seal)seal.SetLocalPositionAndRotation(poseP[2],Q.Slerp(poseR[1],poseR[2],.43f));
             float bank=Sin(seed)*9;
@@ -247,8 +263,12 @@ namespace AH16N {
             float aim=Lerp(117+4*Sin(stride),89+2*Sin(now*.63f+seed),m.kneel);
             gunRot=Q.Slerp(gunRot,upright*Q.Euler(aim,twist*.3f+4*Sin(now*.7f+seed),1),ready);
             if(!native)gun+=V.up*.262f*(1-Max(ready,sling));
-            Carry(m,ref gun,ref gunRot);
-            Strap();
+            // Solve against this frame's shoulder before computing both wrists.
+            if(tracking){
+                int anchor=Side(idx)>0?10:4;
+                poseP[anchor]=Upper(anchor);
+            }
+            Carry(in m,ref gun,ref gunRot);
             Bone(3,gun,gunRot);
             for(int j=0;j<2;j++){
                 int a=4+6*j,l=a+3,k=j==0?-1:1;
@@ -318,10 +338,11 @@ namespace AH16N {
                     handDir=V.Lerp(handDir,new V(-k*.018f,-.079f,.063f),press);
                     elbow=V.Lerp(elbow,new V(k*.84f,-.42f,-.77f),press);
                 }
-                ShoulderGrip(m,k,ref grip,ref handDir,ref elbow);
+                ShoulderGrip(in m,k,ref grip,ref handDir,ref elbow);
                 V wrist=grip-handDir;
                 Chain(a,arm,wrist,elbow,Q.FromToRotation(V.down,handDir));
             }
+            Strap();
         }
     }
 }
