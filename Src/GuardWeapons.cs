@@ -169,9 +169,11 @@ namespace AH16N {
             // The last riders are still owned by the aircraft, so they are
             // not yet in MatesClear. Include them and the swept rotor disc.
             var carrier=detail.carrier;
-            if(carrier&&carrier.group==detail){
-                var craft=carrier.transform;
-                if(!AirArc.ClearsRotor(craft.InverseTransformPoint(from),craft.InverseTransformDirection(direction)))return false;
+            bool unloading=carrier&&carrier.group==detail;
+            var craft=unloading?carrier.transform:detail.dropFrame;
+            float length=Min(range-4f,36f);
+            if(craft&&AirArc.CrossesDisc(craft,from,direction,length))return false;
+            if(unloading){
                 if(carrier.riders!=null)foreach(var r in carrier.riders){
                     if(r==null||r==person||!r.Root)continue;
                     if(r.InRearPath(cap,back,.30f))return false;
@@ -183,7 +185,6 @@ namespace AH16N {
             // The first frames after leaving a kneeling gunner's tube run
             // below the sightline. Check the lower path too, including pad
             // fixtures and vehicles. Only performed once the shot has settled.
-            float length=Min(range-4f,36f);
             int solids=PhysicsLayers.OnlySolid;
             if(Physics.SphereCast(from,.16f,direction,out _,length,solids,QueryTriggerInteraction.Ignore))return false;
             V exit=from+direction*(AA?AirWatch.SpawnOffset:.34f);

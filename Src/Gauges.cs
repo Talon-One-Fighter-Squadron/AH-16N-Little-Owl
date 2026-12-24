@@ -79,7 +79,9 @@ namespace AH16N {
         }
         // Heading-relative ground track. Plateaus outside the scale, with a hollow
         // marker at the rim, so the direction remains valid at cruise and in a bank.
-        void LandingPage(){
+        bool groundDrawn;
+        (bool imperial,int x,int y,bool outside,string speed,int height,bool sink) lastGround;
+        bool LandingPage(){
             var v=a.rb.linearVelocity;
             var horizontal=Quaternion.AngleAxis(-a.transform.eulerAngles.y,Vector3.up)*v;
             bool imp=PlayerSettings.unitSystem==PlayerSettings.UnitSystem.Imperial;
@@ -89,6 +91,15 @@ namespace AH16N {
             float gate=imp?10:5;
             var pt=Vector2.ClampMagnitude(trend/gate,1)*86;
             int tx=150+R(pt.x),ty=147-R(pt.y);
+            // Compare the exact values painted on the screen. Keep sampling
+            // on every panel tick, including unit changes and alert colors.
+            float agl=a.radarAlt;
+            int altitude=R(Mathf.Max(agl,0)*(imp?3.28084f:1f));
+            bool sink=v.y< -3&&agl<20;
+            string label=speed.ToString("0.0");
+            var frame=(imp,tx,ty,speed>gate,label,altitude,sink);
+            if(groundDrawn&&frame==lastGround)return false;
+            lastGround=frame;groundDrawn=true;
             hover.ClearOutsideRows(0,44);
             hover.Rect(0,0,300,44,steel);hover.Mid(150,10,"GROUND TRACK",ice,22);
             hover.Text(9,54,gate.ToString(),white,17);
@@ -110,10 +121,11 @@ namespace AH16N {
             hover.Line(137,133,150,124,white,3);hover.Line(150,124,163,133,white,3);
             if(speed>gate)hover.Box(tx-6,ty-6,13,13,ink,3);
             else hover.Rect(tx-5,ty-5,11,11,ink);
-            hover.Mid(150,248,"GS "+speed.ToString("0.0")+(imp?" KT":" M/S"),ink,24);
+            hover.Mid(150,248,"GS "+label+(imp?" KT":" M/S"),ink,24);
             hover.Rect(10,284,280,2,dim);
             hover.Text(10,308,imp?"RALT FT":"RALT M",ice,22);
-            hover.Right(289,300,R(Mathf.Max(a.radarAlt,0)*(imp?3.28084f:1f)).ToString(),v.y< -3&&a.radarAlt<20?amber:white,35);
+            hover.Right(289,300,altitude.ToString(),sink?amber:white,35);
+            return true;
         }
     }
 }

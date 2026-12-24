@@ -40,6 +40,7 @@ namespace AH16N {
         // broad sweep supplies most of the area at speed, especially at the tip.
         sealed class Finish {
             internal Material spar,wash;
+            float lastAlpha=-1f,lastMix=-1f,lastLight=-1f;
             internal Finish(Surface s,Texture2D exposure){
                 spar=new Material(s.paint){name="Owl • moving blade",renderQueue=3009};
                 spar.SetFloat("_Surface",1);spar.SetFloat("_Blend",0);
@@ -56,8 +57,17 @@ namespace AH16N {
                 wash.SetTexture("_BaseMap",exposure);
             }
             internal void Set(float mix,float light,float core){
-                spar.SetColor(Tint,new Color(1,1,1,Lerp(1,core,mix)));
-                wash.SetColor(Tint,new Color(.145f*light,.156f*light,.172f*light,mix));
+                // The private materials are shared by the segments of this
+                // rotor. Skip identical writes without quantizing the fade.
+                float alpha=Lerp(1,core,mix);
+                if(alpha!=lastAlpha){
+                    spar.SetColor(Tint,new Color(1,1,1,alpha));
+                    lastAlpha=alpha;
+                }
+                if(mix!=lastMix||light!=lastLight){
+                    wash.SetColor(Tint,new Color(.145f*light,.156f*light,.172f*light,mix));
+                    lastMix=mix;lastLight=light;
+                }
             }
             internal void Release(){Destroy(spar);Destroy(wash);}
         }

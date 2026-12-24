@@ -117,7 +117,7 @@ namespace AH16N {
                 Backlight(0);
                 if(wasOn){
                     foreach(var page in new[]{pfd,aux,sys,radio,hover}){page.Clear();page.Flush();}
-                    radioMode=-1;
+                    radioMode=-1;groundDrawn=false;
                     for(int i=0;i<4;i++)Lamp(i,false);
                 }
                 wasOn=false;return;
@@ -137,16 +137,17 @@ namespace AH16N {
             Lamp(3,test||mastOff||engineOff||mastPart.hitPoints<55f||enginePart.hitPoints<45f);
             bool full=t<1.6f||Time.time>=refreshSlow||pendingBoot||lastMode!=a.gearDeployed;
             lastMode=a.gearDeployed;pendingBoot=t<1.6f;
-            bool redrawPrimary=true,redrawAux=true;
+            bool redrawPrimary=true,redrawAux=true,redrawGround=true;
             if(full)refreshSlow=Time.time+.115f;
             if(t<1.6f){
+                groundDrawn=false;
                 plot?.Invalidate();
                 pfd.Clear();aux.Clear();sys.Clear();hover.Clear();
                 Boot(pfd,"PRIMARY",t);Boot(aux,"NAVIGATION",t);
                 Boot(sys,"SYSTEMS",t);Boot(hover,"GROUND TRACK",t);
             }else{
                 redrawPrimary=DisplayPair(out redrawAux);
-                if(full){Systems(rotor,fuel,engineOff);LandingPage();}
+                if(full){Systems(rotor,fuel,engineOff);redrawGround=LandingPage();}
             }
             if(redrawPrimary)pfd.Flush();else pfd.BindSurface();
             if(redrawAux)aux.Flush();else aux.BindSurface();
@@ -164,7 +165,7 @@ namespace AH16N {
                     radio.Mid(160,98,a.flightAssist?"ASSIST ON":"MANUAL",white,20);
                     radio.Flush();radioMode=mode;
                 }else radio.BindSurface();
-                hover.Flush();
+                if(redrawGround)hover.Flush();else hover.BindSurface();
             }
         }
         bool pendingBoot,lastMode;

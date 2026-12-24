@@ -34,7 +34,7 @@ namespace AH16N {
             if(a&&b&&c&&end&&target)links.Add(new Limb(a,b,c,end,target,offset,aim,bend));
         }
         internal void Pose(){
-            if(!pilot||pilot.ejected||!cabin)return;
+            if(!pilot||pilot.ejected||!cabin||!pilot.gameObject.activeInHierarchy)return;
             // The animator writes a new head pose after initialization.
             // Compensate for the seat rake once per new pose, including LOD
             // changes where a cached pose may be held across many frames.

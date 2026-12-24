@@ -100,6 +100,9 @@ namespace AH16N {
         // Blend a small takeoff cyclic trim out shortly after skid release.
         // No position, heading or velocity target is stored or commanded.
         internal void DepartureTrim(ControlInputs c) {
+            // Only a settled two-skid contact can start a new departure.
+            // Keep running the existing fade once the skids clear the pad.
+            if(!lifting&&RailsDown!=2)return;
             // Controls precede the fan in the physics update. Do not carry a
             // previous correction across a disabled, missing or damaged drive.
             double age=Time.fixedTimeAsDouble-balancedAt;

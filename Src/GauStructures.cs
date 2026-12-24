@@ -20,8 +20,11 @@ namespace AH16N {
         }
         [ThreadStatic] static Contact contact;
 
-        internal static bool OwlGun(Unit owner,WeaponInfo info){
-            if(!(owner is Aircraft a)||!LittleOwl.IsBird(a)||!info||info.shortName!="GAU-19")return false;
+        static bool OwlGun(Unit owner,WeaponInfo info)=>
+            owner is Aircraft a&&LittleOwl.IsBird(a)&&IsOwlMount(info);
+
+        internal static bool IsOwlMount(WeaponInfo info){
+            if(!info||info.shortName!="GAU-19")return false;
             var mounts=Encyclopedia.WeaponLookup;
             return mounts!=null&&((mounts.TryGetValue("LB_GAU19_L",out var left)&&left&&left.info==info)
                                ||(mounts.TryGetValue("LB_GAU19_R",out var right)&&right&&right.info==info));
@@ -35,11 +38,11 @@ namespace AH16N {
         // RegisterHit traces multiple parts synchronously. Only parts of
         // the original target qualify, including for nested hit callbacks.
         static void Hit(Unit owner,Unit target,Vector3 offset,Vector3 velocity,WeaponInfo info){
-            var previous=contact;
-            if(ReferenceEquals(previous.recipient,null)&&(ReferenceEquals(info,null)||info.shortName!="GAU-19")){
+            if(ReferenceEquals(contact.recipient,null)&&(ReferenceEquals(info,null)||info.shortName!="GAU-19")){
                 owner.RegisterHit(target,offset,velocity,info);
                 return;
             }
+            var previous=contact;
             contact=default;
             if(target&&OwlGun(owner,info)){
                 string key=target.definition?target.definition.jsonKey:null;
@@ -66,7 +69,7 @@ namespace AH16N {
             if(ReferenceEquals(contact.recipient,null)||!ReferenceEquals(part.GetUnit(),contact.recipient))return pierce;
             if(part is Pilot)return Adjust(part,pierce,0f,.90f);
             float scale=contact.vehicle?DamageScale*.80f:DamageScale;
-            if(contact.recipient is GroundVehicle && !(part is Pilot)){
+            if(contact.recipient is GroundVehicle){
                 var plate=part.GetArmorProperties();
                 float armor=plate.pierceArmor;
                 float threshold=contact.samScale>0f?armor*contact.samScale:armor;

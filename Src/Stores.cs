@@ -36,10 +36,13 @@ namespace AH16N {
                 default:return "STORES";
             }
         }
-        string targetTrack,targetLoad,targetStatus;
+        string targetCode,targetStatus,targetName;
+        WeaponInfo targetInfo;
+        int targetCount=-1,targetRounds;
+        bool targetHoist;
         bool targetWarning;
         void VideoFrame(Texture image,bool landing){
-            targetTrack=null;
+            targetCount=-1;
             pfd.ClearOutsideRows(38,358);
             pfd.Video(image,0,38,480,320,fullFrame);
             pfd.Rect(0,35,480,2,dim);
@@ -49,15 +52,20 @@ namespace AH16N {
         bool TargetPage(Texture image){
             var wm=a.weaponManager;
             int count=wm?.GetTargetList()?.Count??0;
-            string track=count>0?"TRACK  "+count:"LAST",load=null,status=null;
-            bool warning=false;
+            string name=null,status=null;
+            bool warning=false,hoist=false;
+            int rounds=0;
             var station=wm?.currentWeaponStation;
-            if(station!=null&&station.WeaponInfo){
+            var info=station?.WeaponInfo;
+            if(info){
                 bool safe=station.SafetyIsOn(a);
-                string name=station.Cargo?"CARGO":WeaponCode(station.WeaponInfo.name);
+                if(!ReferenceEquals(info,targetInfo)){
+                    targetInfo=info;targetCode=WeaponCode(info.name);
+                }
+                name=station.Cargo?"CARGO":targetCode;
                 var winch=name=="HOIST"?a.GetComponent<RescueWinch>():null;
-                int rounds=name=="APKWS"?station.Ammo:station.GetAmmoTotal();
-                load=winch?"HOIST":name+"  "+Digits(rounds);
+                rounds=name=="APKWS"?station.Ammo:station.GetAmmoTotal();
+                hoist=winch;
                 bool dry=rounds<1;
                 var section=name=="SQUAD"?a.GetComponent<Transport>():null;
                 status=winch&&winch.Equipped?winch.Status:section&&section.Active?section.Status:dry?"EMPTY":safe?"SAFE":station.Cargo?"LOAD":"ARMED";
@@ -70,13 +78,16 @@ namespace AH16N {
             }
             // The shader samples live video independently. Rebind brightness
             // each tick, but only upload changes to the transparent overlay.
-            if(pfd.ShowsVideo(image)&&track==targetTrack&&load==targetLoad&&
+            if(pfd.ShowsVideo(image)&&count==targetCount&&name==targetName&&hoist==targetHoist&&(hoist||rounds==targetRounds)&&
                 status==targetStatus&&warning==targetWarning)return false;
+            string track=count>0?"TRACK  "+count:"LAST";
+            string load=name==null?null:hoist?"HOIST":name+"  "+Digits(rounds);
             VideoFrame(image,false);
             pfd.Right(470,7,track,count>0?green:amber,22);
             pfd.Text(9,367,load,white,22);
             pfd.Right(471,367,status,warning?amber:green,22);
-            targetTrack=track;targetLoad=load;targetStatus=status;targetWarning=warning;
+            targetCount=count;targetName=name;targetRounds=rounds;targetHoist=hoist;
+            targetStatus=status;targetWarning=warning;
             return true;
         }
         // Return whether the primary texture needs uploading.

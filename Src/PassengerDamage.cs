@@ -34,6 +34,9 @@ namespace AH16N {
         static bool ObserveShot(V start,V end,out RaycastHit impact,int mask,BulletSim.Bullet shot,WeaponInfo info,Unit owner,bool cosmetic,float dt){
             bool blocked=Physics.Linecast(start,end,out impact,mask);
             if(cosmetic||carriers.Count==0||info.pierceDamage<=0||dt<=0)return blocked;
+            // No eligible passengers on our own aircraft. The stock linecast
+            // above still runs for every segment, including outgoing rounds.
+            if(carriers.Count==1&&ReferenceEquals(carriers[0].air,owner))return blocked;
             // The visual trace looks 1.5 steps ahead. Only test the distance the
             // bullet actually moved unless the game ends its flight this tick.
             V d=blocked?impact.point-start:shot.velocity*dt;

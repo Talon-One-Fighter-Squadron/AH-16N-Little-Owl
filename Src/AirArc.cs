@@ -26,5 +26,26 @@ namespace AH16N {
             return x*x+z*z>4.42f*4.42f;
         }
         internal static bool Ground(V delta)=>delta.y*delta.y<=(delta.y<0?.0064f:2.5f)*(delta.x*delta.x+delta.z*delta.z);
+        // Test a finite launch segment against the rotor in the Owl's frame.
+        // A distant or lower aircraft must not block an unrelated shot.
+        internal static bool CrossesDisc(UnityEngine.Transform craft,V from,V direction,float length){
+            if(length<=0||(craft.position-from).sqrMagnitude>(length+5f)*(length+5f))return false;
+            var p=craft.InverseTransformPoint(from);
+            var d=craft.InverseTransformDirection(direction);
+            float start=0,end=length;
+            const float bottom=1.28f-.22f,top=1.28f+.22f;
+            if(System.Math.Abs(d.y)<.000001f){
+                if(p.y<bottom||p.y>top)return false;
+            }else{
+                float a=(bottom-p.y)/d.y,b=(top-p.y)/d.y;
+                start=System.Math.Max(0f,System.Math.Min(a,b));
+                end=System.Math.Min(length,System.Math.Max(a,b));
+                if(start>end)return false;
+            }
+            float speed=d.x*d.x+d.z*d.z;
+            float t=speed<.000001f?start:UnityEngine.Mathf.Clamp(-(p.x*d.x+p.z*d.z)/speed,start,end);
+            float x=p.x+t*d.x,z=p.z+t*d.z;
+            return x*x+z*z<=4.42f*4.42f;
+        }
     }
 }

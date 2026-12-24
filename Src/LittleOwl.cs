@@ -153,7 +153,7 @@ namespace AH16N {
             if(!gauAssist.Value||!IsBird(a)||!a.LocalSim||!a.weaponManager||!GameManager.IsLocalAircraft(a)||
                !a.TryGetComponent<FlightDeck>(out var deck))return;
             var station=a.weaponManager.currentWeaponStation;
-            if(!__0||!__1.HasValue||!__2.HasValue||station==null||!GauStructures.OwlGun(a,station.WeaponInfo)){
+            if(!__0||!__1.HasValue||!__2.HasValue||station==null||!GauStructures.IsOwlMount(station.WeaponInfo)){
                 deck.gunAssist.Clear();
                 return;
             }

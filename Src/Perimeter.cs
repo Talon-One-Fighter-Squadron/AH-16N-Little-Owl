@@ -9,6 +9,9 @@ namespace AH16N {
     internal sealed partial class Perimeter {
         public readonly Sentry[] soldiers=new Sentry[8];
         internal Transport carrier;
+        // Formation ends the transport link. Keep only the transform needed
+        // to check the aircraft's swept area while it is still in the lane.
+        internal Transform dropFrame;
         public int placed,falling;
         public bool released;
         bool complete;
@@ -23,6 +26,7 @@ namespace AH16N {
             if(!complete||released||falling>0)return;
             foreach(var person in soldiers)
                 if(person&&!person.lost&&person.unit&&!person.unit.disabled&&!person.holding)return;
+            if(carrier)dropFrame=carrier.transform;
             released=true;carrier=null;formedAt=Time.time;
             foreach(var person in soldiers)if(person)person.AllowCapture();
         }
