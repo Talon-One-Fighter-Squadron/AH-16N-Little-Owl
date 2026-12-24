@@ -21,7 +21,10 @@ namespace AH16N {
             if(p.skid||p.wing||p.skins==null)return;
             var receiver=p.part.gameObject.AddComponent<StrikeSurface>();
             receiver.contact=(at,normal,speed)=>{
-                if(!this||!p.part||p.crumpled||p.detached||speed<4.8f)return;
+                if(!this||!p.part||p.detached||speed<4.8f)return;
+                if(speed>=13f&&(p.key=="Cabin"||p.key=="Keel"||p.key=="Nose")&&
+                   a&&a.rb&&TryGetComponent<Transport>(out var passengers))
+                    passengers.Crash(a.rb.linearVelocity-normal*speed,speed);
                 var tr=p.part.transform;
                 Hit(p,p.reference.MultiplyPoint3x4(tr.InverseTransformPoint(at)),
                     p.reference.MultiplyVector(tr.InverseTransformDirection(normal)).normalized,speed);
@@ -110,47 +113,62 @@ namespace AH16N {
             return tornAlloy;
         }
         void Crumple(Panel piece){
-            piece.crumpled=true;
             string id=piece.key;
             bool bow=id=="BowL"||id=="BowR";
             bool post=id=="PostL"||id=="PostR";
             bool cover=id=="CoverL"||id=="CoverR";
             bool pad=id=="Keel";
-            bool sheet=pad||cover||bow||post||id=="Cowl"||id=="Heel"||id.StartsWith("Tailplane",StringComparison.Ordinal);
+            bool tailplane=id.StartsWith("Tailplane",StringComparison.Ordinal);
+            bool sheet=pad||cover||bow||post||id=="Cowl"||id=="Heel"||tailplane;
             bool tube=id=="Boom"||id=="Saddle"||id=="Fin";
             // The instrument support and seats survive attached to a relatively stiff cage.
             if(!sheet&&!tube&&id!="Nose"&&id!="Cabin"&&id!="Engine")return;
             V point=piece.hit,axis=piece.direction;
             float speed=piece.energy;
             if(speed<4.8f||axis.sqrMagnitude<.6f){
-                if(!piece.detached&&!sheet)return;
+                if(!piece.detached&&!sheet&&!tube)return;
                 float s=piece.side;
                 if(bow) {point=new V(.348f*s,.362f,1.836f);axis=new V(-.325f*s,-.066f,-1);}
                 else if(cover){point=new V(.602f*s,-.148f,-.856f);axis=new V(-s,.15f,.18f);}
                 else if(post){point=new V(.678f*s,-.14f,.834f);axis=new V(-s,.216f,.18f);}
-                else if(tube){point=new V(0,.568f,id=="Fin"?-4.727f:-2.568f);axis=new V(.411f,-.972f,0);}
+                else if(id=="Boom"){point=new V(.103f,.569f,-3.476f);axis=new V(-.6f,-.8f,0);}
+                else if(id=="Fin"){point=new V(.17f,1.05f,-5.021f);axis=V.left;}
+                else if(id=="Saddle"){point=new V(.24f,.65f,-1.78f);axis=new V(-.7f,-.42f,0);}
+                else if(tailplane){
+                    point=new V(.164f+(id=="Tailplane1"?-.62f:.62f),1.67f,-5.23f);axis=V.down;
+                }
                 else if(pad){point=new V(0,-.733f,.12f);axis=V.up;}
                 else {point=piece.reference.MultiplyPoint3x4(V.zero);axis=new V(.34f*s,-.7f,-.21f);}
-                axis.Normalize();speed=piece.detached?14:9;
+                axis.Normalize();speed=14;
             }
             float t=Mathf.Clamp01((speed-4.4f)/20f);
-            float amount=(piece.detached?.14f:.035f)+.85f*t;
+            // Rebuild each stage from the same authored positions. A burst
+            // crossing several health thresholds at once gives the same fold
+            // as separate hits, and the final release can still tear the skin.
+            float progress=piece.stage*.25f;
+            float amount=piece.detached?.14f+.85f*t:progress*(.18f+.48f*t);
+            bool bendTip=tailplane&&!piece.detached;
+            bool smooth=!piece.detached&&(id=="Cowl"||id=="Heel");
             float radius=pad?.83f:post?.484f:sheet?.572f:tube?.645f:.736f;
             float depth=pad?.169f:post?.127f:bow?.187f:cover?.186f:tube?.138f:sheet?.139f:id=="Nose"?.093f:.069f;
             float bias=piece.side*(.32f+point.y*.9f)+point.z;
             var r=V.Cross(axis,new V(.47f,.78f,.697f)).normalized;
             if(r.sqrMagnitude<.1f)r=V.forward;
             var q=V.Cross(axis,r).normalized;
-            foreach(var skin in piece.skins)if(skin&&skin.name.StartsWith("LB_",StringComparison.Ordinal))
-                Dent(skin,false);
-            if(piece.pane)Dent(piece.pane,true);
+            for(int i=0;i<piece.skins.Length;i++){
+                var skin=piece.skins[i];
+                if(skin&&skin.name.StartsWith("LB_",StringComparison.Ordinal))Dent(skin,false,i);
+            }
+            if(piece.pane)Dent(piece.pane,true,piece.skins.Length);
+            if(piece.detached)piece.undamaged=null;
 
-            void Dent(MeshRenderer skin,bool window){
+            void Dent(MeshRenderer skin,bool window,int slot){
                 var f=skin.GetComponent<MeshFilter>();
                 if(!f||!f.sharedMesh||!f.sharedMesh.isReadable)return;
                 var matrix=piece.reference*piece.part.transform.worldToLocalMatrix*skin.transform.localToWorldMatrix;
                 var back=matrix.inverse;
-                var source=f.sharedMesh;
+                var original=piece.undamaged?[slot];
+                var source=original?original:f.sharedMesh;
                 int count=source.vertexCount;
                 DentBuffer.Size(count);
                 var pts=DentBuffer.points;
@@ -168,12 +186,30 @@ namespace AH16N {
                   float peak=-1;
                   for(int j=start;j<end;j++){
                     V v=matrix.MultiplyPoint3x4(pts[j]);
+                    // The thin stabilizers share a rigid centre fitting.
+                    // A spanwise bend avoids folding their long, narrow
+                    // trailing-edge triangles back across one another.
+                    if(bendTip){
+                        float arm=Mathf.Max(0,Mathf.Abs(v.x-.164f)-.08f);
+                        float bend=amount*arm*arm;
+                        output[j]=pts[j]+back.MultiplyVector(axis*(depth*bend));
+                        field[j]=mask[j]=bend;
+                        if(bend>peak)peak=bend;
+                        continue;
+                    }
                     V d=v-point;
                     float u=V.Dot(d,r),w=V.Dot(d,q),a=V.Dot(d,axis);
                     float d2=(u*u+w*w+.62f*a*a)*inv;
                     if(d2>=1f){output[j]=pts[j];field[j]=mask[j]=0;continue;}
                     float m=1f-d2;
                     m=m*m*(3-2*m);
+                    if(smooth){
+                        float sag=amount*m;
+                        output[j]=pts[j]+back.MultiplyVector(axis*(depth*.82f*sag));
+                        field[j]=mask[j]=sag;
+                        if(sag>peak)peak=sag;
+                        continue;
+                    }
                     float sharp=u+.277f*w+.021f*Mathf.Sin(11.8f*w+bias);
                     float buckle=Mathf.Sin(24.7f*sharp+bias+.72f*Mathf.Sin(13*w));
                     float shred=Mathf.Sin(73.6f*sharp+1.3f*Mathf.Sin(35.5f*w)+2f*bias);
@@ -183,7 +219,7 @@ namespace AH16N {
                     displacement+=r*(f0*depth*(.064f*shred-.219f*u/radius));
                     if(post)displacement.x+=sideOffset*f0*.108f*buckle;
                     if(pad)displacement.y+=f0*.048f*(1-.5f*Mathf.Cos(12.8f*v.z));
-                    output[j]=back.MultiplyPoint3x4(v+displacement);
+                    output[j]=pts[j]+back.MultiplyVector(displacement);
                     field[j]=f0;
                     mask[j]=f0*(.63f+.341f*buckle+.205f*shred);
                     if(mask[j]>peak)peak=mask[j];
@@ -197,8 +233,17 @@ namespace AH16N {
                 if(strongest<0)return;
                 var old=DentBuffer.before;
                 source.GetNormals(old);
-                var mesh=f.mesh;fractures.Add(mesh);
+                var mesh=original?f.sharedMesh:f.mesh;
+                if(!original){
+                    fractures.Add(mesh);
+                    if(!piece.detached){
+                        if(piece.undamaged==null)piece.undamaged=new Mesh[piece.skins.Length+1];
+                        piece.undamaged[slot]=source;
+                    }
+                }
                 mesh.SetVertices(output,0,count);
+                // No extra material passes or changing topology on live parts.
+                // Only separated wreckage exposes fresh alloy or holes.
                 bool tear=piece.detached&&(window||cover||pad||tube||bow||id=="Cowl");
                 var metal=DentBuffer.alloy;
                 metal.Clear();
@@ -206,7 +251,7 @@ namespace AH16N {
                 // Fuzz is in [0,1). No triangle below these conservative bounds
                 // can exceed .7 - .239 (alloy) or .15 (torn glass).
                 float floor=window?.149f:.460f;
-                if(strongest>=floor&&(!window||tear))for(int m=0;m<slots;m++){
+                if(piece.detached&&strongest>=floor&&(!window||tear))for(int m=0;m<slots;m++){
                     var faces=DentBuffer.indices;
                     mesh.GetTriangles(faces,m);
                     int retained=0;
@@ -248,7 +293,7 @@ namespace AH16N {
                     if(lanes==1)BlendRange(0);else Parallel.For(0,lanes,BlendRange);
                     mesh.SetNormals(output,0,count);
                 }
-                QueueRelight(skin,mesh);
+                if(!relight.Contains(mesh))QueueRelight(skin,mesh);
             }
         }
     }

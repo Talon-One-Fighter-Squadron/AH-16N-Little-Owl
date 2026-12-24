@@ -159,7 +159,9 @@ namespace AH16N {
             }
             bool up=state==Phase.Recall||state==Phase.Raise||state==Phase.Transfer;
             if(rider!=null)weight=rider.Mass*(state==Phase.Board?SmoothStep(0,1,InverseLerp(.26f,1.84f,timer)):state==Phase.Approach?0:1);
-            cable.Step(dt,up,weight);
+            bool wetBoard=state==Phase.Board&&rider!=null&&rider.Water;
+            cable.Step(dt,up,weight,wetBoard?timer/RescuePilot.SeatTime:0,
+                wetBoard?rider.BoardingSide*rider.Mass:0);
             bool quiet=CanReach&&WithinPickupSpeed(cable.Wet,cable.Velocity);
             slow=quiet?0:slow+dt;
             switch(state){

@@ -10,6 +10,7 @@ namespace AH16N {
     internal sealed partial class FlightDeck:MonoBehaviour {
         Aircraft a;
         internal ControlResponse response;
+        internal GauAssist gunAssist;
         internal bool inAutoHover;
         RotorShaft shaft;TurbineEngine engine;PowerSupply power;
         UnitPart mastPart,enginePart;
@@ -58,7 +59,7 @@ namespace AH16N {
             if(!ready)LittleOwl.Log.LogWarning("Flight deck hierarchy incomplete. Check for old AH-16N bundles.");
             LinkStructure();LinkRotors();FitCassettes();ConnectSensors();FindHelmet();LinkEdges();LinkShoes();nodes.Clear();
         }
-        void OnDestroy(){if(a)a.onSetPhysicsLod-=SecureMounts;FreeShoes();ReleaseEdges();ReleaseHelmet();DisconnectSensors();tailDisc?.Dispose();if(tornAlloy)Destroy(tornAlloy);foreach(var mesh in fractures)if(mesh)Destroy(mesh);pfd?.Dispose();sys?.Dispose();hover?.Dispose();radio?.Dispose();aux?.Dispose();}
+        void OnDestroy(){if(a)a.onSetPhysicsLod-=SecureMounts;ReleasePanelGlass();FreeShoes();ReleaseEdges();ReleaseHelmet();DisconnectSensors();tailDisc?.Dispose();if(tornAlloy)Destroy(tornAlloy);foreach(var mesh in fractures)if(mesh)Destroy(mesh);pfd?.Dispose();sys?.Dispose();hover?.Dispose();radio?.Dispose();aux?.Dispose();}
         void Lamp(int i,bool active,bool force=false){
             if(!lights[i]||(!force&&lit[i]==active))return;
             lit[i]=active;
@@ -108,6 +109,7 @@ namespace AH16N {
                 pfd=new Instrument(pfdFace,480,396);aux=new Instrument(auxFace,480,396);
                 sys=new Instrument(systemFace,300,354);hover=new Instrument(hoverFace,300,354);
                 radio=new Instrument(radioFace,320,132);
+                FitPanelGlass();
             }
             bool on=a.Ignition&&!a.disabled&&(!power||power.GetCharge()>.002f);
             if(on&&!wasOn)boot=Time.time;
@@ -198,16 +200,27 @@ namespace AH16N {
             page.Mid(240,31,HeadingText(heading),green,42);
             page.Mid(401,31,Digits(alt),white,42);
             for(int i=-20;i<=20;i+=5){
+                if(i==0)continue;
                 int x=240+i*10;
                 page.Rect(x-1,87,3,i%10==0?11:6,white);
-                if(i%10==0&&i!=0)page.Mid(x,102,HeadingText((heading+i+360)%360),white,17);
+                if(i%10==0)page.Mid(x,102,HeadingText((heading+i+360)%360),white,17);
             }
-            page.Line(227,88,240,101,amber,4);page.Line(240,101,253,88,amber,4);
+            page.Line(227,93,240,106,amber,4);page.Line(240,106,253,93,amber,4);
+            page.Rect(4,301,80,26,black);page.Rect(341,301,135,26,black);
             page.Text(9,305,"P "+R(pitch).ToString("+0;-0;0"),white,18);
             page.Right(471,305,"BANK "+R(Mathf.Abs(bank))+(Mathf.Abs(bank)<.5f?"":bank>0?"L":"R"),white,18);
             page.Rect(0,335,480,61,steel);
-            page.Text(13,356,imp?"VS FPM":"VS M/S",ice,18);
+            bool right=page==aux;
+            if(!right)page.Text(13,356,imp?"VS FPM":"VS M/S",ice,18);
             string rate=imp?R(climb*196.85f).ToString("+0;-0;0"):climb.ToString("+0.0;-0.0;0.0");
+            if(right){
+                page.Mid(266,340,imp?"VS FPM":"VS M/S",ice,17);
+                page.Mid(266,362,rate,climb< -7?amber:white,24);
+                page.Rect(195,344,2,43,dim);page.Rect(337,344,2,43,dim);
+                page.Mid(409,354,a.gearDeployed?"LAND":"FLIGHT",a.gearDeployed?amber:green,22);
+                DrawHeat(page);
+                return;
+            }
             page.Right(264,349,rate,climb< -7?amber:white,27);
             page.Right(466,350,a.gearDeployed?"LAND":"FLIGHT",a.gearDeployed?amber:green,25);
         }

@@ -11,7 +11,7 @@ namespace AH16N {
         internal readonly int seat;
         internal Sentry outside;
         internal int rounds;
-        internal float health=float.PositiveInfinity,reloadAt;
+        internal float health=100f,reloadAt;
         internal Missile inFlight;
         internal Unit lastVictim;
         internal Unit airTarget;
@@ -19,7 +19,8 @@ namespace AH16N {
         internal V airAim;
         internal float airDraw,airHeld,airShock,airSettle;
         internal float seatTime;
-        internal Passenger(int slot){seat=slot;rounds=Rider.Specialist(slot)?2:0;}
+        internal const int FullLoad=2;
+        internal Passenger(int slot){seat=slot;rounds=Rider.Specialist(slot)?FullLoad:0;}
         internal bool OnFoot=>outside&&outside.CanReturn;
     }
 
@@ -49,6 +50,7 @@ namespace AH16N {
         bool PickupCue=>collecting||Time.time<noticeUntil;
         float PickupOpacity=>collecting?1:SmoothStep(0,1,(noticeUntil-Time.time)/.38f);
         void BeginRoster(){
+            ResetSupply();
             PrepareRadio();
             radio=new LockNet(ReportLock);
             stowing=false;scanAfter=0;
@@ -59,6 +61,7 @@ namespace AH16N {
             for(int i=0;i<8;i++)retrySeat[i]=0;
         }
         void EndRoster(){
+            ResetSupply();
             EndRadio();
             sky.Clear();stowing=false;
             ForgetCapture();

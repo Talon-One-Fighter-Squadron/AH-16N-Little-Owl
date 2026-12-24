@@ -141,7 +141,7 @@ public static partial class LB {
         BakeRider();guard=GroundTeam();rescue=RescueCabin();
         var info=Obj.Instantiate(Ref<WeaponInfo>("Troopsx8_info"));
         info.weaponName="Infantry Squad";info.shortName="SQUAD";
-        info.description="Press Fire while parked to dismount or hover steadily to fast-rope within 24 m of firm ground. Land near survivors to recover them. Two AT gunners and two FIM-92 gunners carry two rounds each. Each rear gunner covers their own side out to 2 nm in flight and provides air defense on the ground.";
+        info.description="Press Fire while parked to dismount or hover steadily to fast-rope within 24 m of firm ground. Land near survivors to recover them. Two AT gunners and two FIM-92 gunners carry two rounds each. AA gunners engage aircraft out to 2 nm from their own side in flight or from formation on the ground.";
         info.weaponPrefab=null;
         info=Put(info,"Aircraft","AH16N_TeamInfo");
         var mount=Obj.Instantiate(Ref<WeaponMount>("Troopsx8_UtilityHelo1_F"));

@@ -306,7 +306,7 @@ namespace AH16N {
                 Strip(Part.Steel,Muzzle,.037f,.718f,.036f);
                 Strip(Part.Black,.718f,.036f,.662f,.034f);
                 Strip(Part.Black,.662f,.034f,.662f,0);
-                // Sling lugs are aligned with the webbing on the animated rig.
+                // Fixed sling lugs on the tube.
                 Box(Part.Hood,0,-.04f,-.546f,.026f,.021f,.020f);
                 Box(Part.Steel,-.033f,-.039f,.190f,.015f,.027f,.022f);
                 if(!near)return;

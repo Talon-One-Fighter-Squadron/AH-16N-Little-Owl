@@ -3,7 +3,7 @@ namespace AH16N {
     // Inputs in metres. Seat arcs are measured in the aircraft's current
     // frame so a bank, sideslip or backwards flight cannot swap the gunners.
     internal static class AirArc {
-        internal const float Radius=2*1852f;
+        internal const float Radius=2f*1852f;
         internal static bool Inside(V delta){
             float sq=delta.sqrMagnitude;
             return sq>=12*12&&sq<=Radius*Radius;

@@ -129,12 +129,15 @@ namespace AH16N {
             return "READY";
         }
         void Deny(string reason){Status=reason;lockout=Time.time+1.75f;}
-        static bool FindPost(int index,V origin,V from,Q look,out V point){
+        bool FindPost(int index,V origin,V from,Q look,out V point){
             point=from;
             for(int j=0;j<12;j++){
                 var axis=look*Q.Euler(0,(j%3-1)*6,0)*V.forward;
                 float radius=j<3?4.76f:j<6?4.17f:j<9?5.29f:3.63f;
                 V spot=origin+axis*(radius+.32f*Sin(index*1.53f));
+                bool free=true;
+                foreach(var t in trips)if(t!=null&&(spot-t.destination.ToLocalPosition()).sqrMagnitude<2.65f*2.65f){free=false;break;}
+                if(!free)continue;
                 if(FreeLanding(from,spot,out point)&&Stable(point,look))return true;
             }
             return false;
@@ -194,7 +197,8 @@ namespace AH16N {
             }
             foreach(var trip in trips)if(trip!=null)trip.passenger=roster[trip.index];
             ArmAfterDeparture(parked);
-            group=new Perimeter{radio=radio};active=true;hauling=cut=landedDuringDrop=false;
+            group=new Perimeter{radio=radio,carrier=this};active=true;hauling=cut=landedDuringDrop=false;
+            foreach(var trip in trips)if(trip!=null)group.Reserve(trip.index,trip.destination);
             delivered=engaged=0;elapsed=stopAt=excess=0;
             walking=parked;
             if(walking){
@@ -239,10 +243,25 @@ namespace AH16N {
                 return false;
             }
             V post=t.destination.ToLocalPosition();
-            if((post-ground).sqrMagnitude>64||!FreeLanding(ground,post,out _)){
-                V nearby=ground+t.facing*V.forward*2.8f;
-                if(!FreeLanding(ground,nearby,out post))post=ground;
+            var delta=post-ground;
+            bool besideLine=detail.carrier&&!detail.carrier.walking&&delta.sqrMagnitude<2.8f*2.8f;
+            if(besideLine||delta.sqrMagnitude>64||!detail.Room(t.index,ground,post)||!FreeLanding(ground,post,out _)){
+                // Drift or an obstructed route may invalidate the planned
+                // point. Search outward from this exit in the same sector.
+                post=ground;
+                // Sweep around a blocked side too. A drifting line can put
+                // the last arrival between several occupied sectors.
+                for(int k=0;k<48;k++){
+                    int j=k%16;
+                    float turnBy=(j%2==1?-1:1)*((j+1)/2)*22.5f;
+                    float length=k<16?3.65f:k<32?5.05f:2.9f;
+                    V nearby=ground+t.facing*Q.Euler(0,turnBy,0)*V.forward*length;
+                    if(!detail.Room(t.index,ground,nearby,k<32?2.55f:2.1f))continue;
+                    if(!FreeLanding(ground,nearby,out var alt)||!Stable(alt,t.facing))continue;
+                    post=alt;break;
+                }
             }
+            detail.Reserve(t.index,post.ToGlobalPosition());
             s.RestorePassenger(t.passenger);
             s.Begin(t.index,ground,post,turn,t.facing,person.lastPose,recovering?person:null);
             detail.Register(t.index,s);
@@ -339,7 +358,7 @@ namespace AH16N {
             V hip=V.Lerp(transform.TransformPoint(local),center,shift);
             turn*=Q.Euler(0,sign*15*Sin(f*4.25f+i)*swing,0);
             float gripOffset=.032f*Sin(elapsed*7.3f+i)*swing;
-            V hi=rope.Level(Min(rope.Top.y-.055f,hip.y+(.723f+gripOffset)*scale));
+            V hi=rope.Level(Min(rope.Top.y-.055f,hip.y+(.779f+gripOffset)*scale));
             V lo=rope.Level(Min(rope.Top.y-.166f,hip.y+(.545f-gripOffset)*scale));
             float ahead=.574f+.019f*Sin(elapsed*3.21f+i)+.097f*brake;
             V boot=rope.Level(hip.y-ahead*scale);
@@ -424,6 +443,6 @@ namespace AH16N {
             Status=team&&team.ammo>0?"BOARD":"CLEAR";
             for(int i=0;i<8;i++)phase[i]=0;
         }
-        void OnDestroy(){Finish();EndRoster();RemoveCue();}
+        void OnDestroy(){ForgetPassengers();Finish();EndRoster();RemoveCue();}
     }
 }

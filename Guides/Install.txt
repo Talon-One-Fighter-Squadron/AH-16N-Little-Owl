@@ -1,12 +1,13 @@
-AH-16N Little Owl   /   Armed transport and sea rescue   /   1.0.8.25
-Nuclear Option   /   Windows x64   /   single-player
+AH-16N Little Owl   /   v1.0.8.42
+Nuclear Option 0.35   /   Windows x64   /   single-player
 
 Exit Nuclear Option. Back up the previous Little Owl folder outside
 BepInEx. Replace BOTH the blueprint and LittleOwl.dll. The aircraft
 file retains its 1.0.6 name for compatibility. To roll back, close
 the game, remove the updated folder and restore your saved folder.
 
-See Pilot notes.txt for rocket controls, extraction and rescue.
+Use AH-16N-Little-Owl-v1.0.8.42.zip from the release assets.
+See Pilot notes.txt for gun assist, squad resupply and rescue.
 
 INSTALL
 
@@ -44,7 +45,9 @@ Start a local Free Flight on Heartland. Pick a helicopter pad and select
 AH-16N Little Owl. Try Light assault or Light scout for your first flight.
 Increase throttle to power up, wait for rotor speed to settle, then increase
 collective to lift off. Switch from LAND to FLIGHT using the gear control.
-See Pilot notes.txt for rescue, squad pickup, cargo and cockpit controls.
+Watch the visual terrain warnings during low passes. The Little Owl
+no longer plays the spoken "Pull up" warning. Check the right display
+for HEAT, the engine's infrared output.
 
 CHECKS AND REMOVAL
 

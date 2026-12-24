@@ -91,23 +91,30 @@ namespace AH16N {
             // Range legend refers to the plot, not a fixed detection cutoff.
             float range=live?(imp?11112:10000):(imp?3704:4000);
             string scale=live?(imp?"6 NM":"10 KM"):(imp?"2 NM":"4 KM");
-            const int x=139,y=156,r=121;
+            const int x=139,y=169,r=116;
             // The static layer depends only on radar state and units. North,
             // tracked returns, aircraft status and stores are always drawn live.
             int plate=(imp?4:0)+(live?2:array?1:0);
             if(plot.Begin(plate)){
                 var label=live?green:array?amber:red;
-                plot.Text(11,6,live?"AESA":array?"RDR OFF":"RDR FAIL",label,20);
-                plot.Right(269,6,scale,ice,20);
-                Arc(x,y,r,0,360,dim);
-                Arc(x,y,r*.5f,0,360,steel);
+                plot.Rect(195,6,2,37,steel);
+                plot.Mid(237,5,live?"AESA":array?"OFF":"FAIL",label,18);
+                plot.Mid(237,28,scale,ice,16);
+                // Keep range references legible through the display mip chain.
+                // Reserve full ice for the active antenna's field of regard.
+                var rim=RGB(76,150,161);
+                var sector=RGB(91,180,194);
+                Arc(x,y,r,0,360,rim);
+                Arc(x,y,r*.5f,0,360,dim);
                 for(int angle=0;angle<360;angle+=30){
                     float q=angle*Mathf.Deg2Rad;
                     float u=Mathf.Sin(q),v=-Mathf.Cos(q);
-                    plot.Line(x+(r-(angle%90==0?10:5))*u,y+(r-(angle%90==0?10:5))*v,x+r*u,y+r*v,dim,2);
+                    bool cardinal=angle%90==0;
+                    int inner=r-(cardinal?10:6);
+                    plot.Line(x+inner*u,y+inner*v,x+r*u,y+r*v,rim,cardinal?3:2);
                 }
                 if(live){
-                    for(int s=-1;s<=1;s+=2)plot.Line(x+s*12,y-7,x+s*.866025f*r,y-r*.5f,steel,2);
+                    for(int s=-1;s<=1;s+=2)plot.Line(x+s*12,y-7,x+s*.866025f*r,y-r*.5f,sector,2);
                     Arc(x,y,r,-60,60,ice,3);
                 }
                 plot.EndGrid(plate);
@@ -115,7 +122,9 @@ namespace AH16N {
             float yaw=a.transform.eulerAngles.y*Mathf.Deg2Rad;
             Vector3 forward=new Vector3(Mathf.Sin(yaw),0,Mathf.Cos(yaw));
             Vector3 right=new Vector3(forward.z,0,-forward.x);
-            plot.Mid(x-R(forward.x*(r-18)),y-R(forward.z*(r-18))-7,"N",white,14);
+            int nx=x-R(forward.x*(r-22)),ny=y-R(forward.z*(r-22));
+            plot.Rect(nx-8,ny-10,17,20,black);
+            plot.Mid(nx,ny-8,"N",white,16);
             plot.Line(x-9,y+8,x,y-9,white,3);plot.Line(x,y-9,x+9,y+8,white,3);
             plot.Line(x-9,y+8,x,y+4,white,2);plot.Line(x,y+4,x+9,y+8,white,2);
             var ownPosition=a.transform.position;
@@ -144,6 +153,7 @@ namespace AH16N {
             int X(int x)=>cx+R(sx*x);
             int Y(int h)=>190-R(.046f*h);
             void Link(int x0,int y0,int x1,int y1,Color32 c,int t=2)=>plot.Line(X(x0),Y(y0),X(x1),Y(y1),c,t);
+            DrawHeat(null);
             plot.Mid(cx,7,"AH-16N",ice,20);
             var metal=!mastPart||mastPart.IsDetached()?red:white;
             var cap=!array?red:ice;

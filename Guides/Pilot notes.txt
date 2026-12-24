@@ -1,7 +1,16 @@
 AH-16N LITTLE OWL
 Pilot notes for Nuclear Option 0.35
 
-v1.0.8.25
+v1.0.8.42
+
+LOW FLIGHT
+The Little Owl no longer plays the spoken "Pull up" warning, even on
+a collision course. Watch the terrain light and HUD. Other cockpit
+alerts and other aircraft keep their usual audio.
+
+At speed, a quick collective change now gets a small, temporary cyclic
+correction. It fades as you move the stick or pedals. There is no new
+attitude hold. You still control the bank and the turn.
 
 APKWS
 Choose APKWS x10 (laser) on the main pylons. Each pod holds ten rockets.
@@ -31,6 +40,8 @@ The distance is horizontal. The pickup circle is 13 m on land and
 Keep the pilot inside the circle and the basket afloat for a water
 pickup. Small hover corrections are fine. The swimmer follows the rim
 as it drifts. Give the pilot time to grip the basket and climb in.
+The basket moves with the water and dips as the pilot's weight shifts
+onto it. Once stowed, it can still sway and twist as you manoeuvre.
 
 With the cable out, OUT OF RANGE marks the bearing of the nearest
 friendly survivor beyond the 40 m rings, up to 500 m. Read the range
@@ -73,6 +84,14 @@ pickup. Land within 24 m of the survivors. Keep the helicopter still
 and level and leave space on both sides. Boarding starts automatically.
 Wait for ABOARD and check the head count. The survivors keep their
 remaining health and missiles when deployed again.
+
+SQUAD RESUPPLY
+Bring the surviving gunners aboard and park within the service radius
+of a friendly munitions truck. Hold still for about two seconds. The
+SQUAD message shows how many rounds were added. A partial refill is
+possible if the truck is low on stock or your allocation is limited.
+Gunners with empty launchers get first priority. Each carries up to
+two rounds. Troops still on the ground do not receive ammunition.
 
 Flight controls and skid sound
 
@@ -163,6 +182,13 @@ Select a target in FLIGHT to see the targeting pod there. The centre
 stack carries engine, systems and ground motion data. Look right for
 the radar, countermeasures and stores or the squad display.
 
+The HEAT gauge on the right display shows the turbine's infrared
+output as a percentage of its operating range. The bar changes from
+green to amber at 35% and red at 60% as heat rises. Heat builds under
+load and fades more slowly as you ease off. Flares do not affect the
+reading. A hotter engine can make incoming infrared missiles harder
+to decoy. The angle of approach matters too.
+
 In Settings > Controls > Flight, find AH-16N Helmet View. K is the
 default on a keyboard with that key free. Assign a spare key or
 controller button if K is already used. Toggle it in the cockpit
@@ -180,6 +206,23 @@ Lift off and switch to FLIGHT with the gear control to arm the guns.
 Use Fire Guns to fire both, even with another weapon selected.
 Use Fire to fire the selected weapon. The right display shows
 rounds remaining for each side. Check the weight before takeoff.
+
+GAU-19 AIM ASSIST
+Select the GAU-19 and a target. Fly the sight toward the lead cue.
+The assist helps settle the nose over the cue while you make small
+corrections. A firmer stick or pedal input lets you pull away. You
+still control the trigger. Using Fire Guns with a different weapon
+selected leaves the guns under manual control.
+
+Assistance eases off beyond 0.39 nautical miles. On a close pass it
+fades from 500 m (0.27 nm) to fully manual at 300 m (0.16 nm).
+For manual aim at all ranges, close the game and set
+Gau19AimAssist = false under [Handling] in
+BepInEx\config\local.littleowl.flightdeck.cfg.
+
+The Owl's GAU-19 does more damage to vehicles and structures. Angled
+hits on light armor can now cause partial damage. Range, impact angle
+and the part you hit still matter. Use heavier weapons against tanks.
 
 With the cabin empty and no APKWS pods, all four outboard stations
 remain available. Each main station takes up to four AGM-48s.
@@ -201,12 +244,14 @@ both. Each has 400 rounds. Check takeoff mass before adding fuel.
 Switch to FLIGHT and use Fire Guns to fire while SQUAD is selected.
 
 The two rear gunners carry FIM-92 Stingers with two rounds each.
-Their launchers use the game's IRM-S1 both aboard and on foot.
+Their launchers use the game's IRM-S2 both aboard and on foot.
 In flight each watches their own side for tracked hostile aircraft
 within 2 nautical miles. They need a clear path past the rotor and
 airframe. They fire automatically. Lock calls have a shared cooldown
 of ten seconds, so you may hear one call for several launches.
 The gunners continue to provide air defense after dismounting.
+Exposed riders can be hit by enemy fire or thrown from the benches
+in a crash. Check the head count before your next deployment.
 
 Select the squad and use the normal Fire command. Allow space on
 both sides of the helicopter over clear, dry, solid ground.
@@ -232,13 +277,17 @@ fall if the ground is out of reach. A hard impact can kill them.
 If people remain aboard, stabilise and issue Fire again once the
 ropes are recovered.
 
-The team waits for the last landing, spreads out a little and guards
-the drop zone. Two soldiers carry two AT-145 rounds each. They can
-engage ground vehicles and OTB-31 landing craft from 300 to 1,200 m
-using their side's visual contacts. They hold fire if blocked.
-A carrier lowers the launcher after firing and waits at least eight
-seconds before selecting a second target. There is no resupply for
-the squad. Missiles can miss. The rifles are carried for the guard
-poses. Only the launchers fire. Each surviving member contributes
-to capture after the perimeter is established.
+Each gunner can start covering the drop zone on reaching their post,
+even while teammates are still coming down. Gunners prioritize enemies
+firing at the squad and spread their shots across available targets.
+They hold fire if a teammate blocks the launch or backblast area.
+
+Two soldiers carry two AT-145 rounds each. They can engage ground
+vehicles and OTB-31 landing craft from 300 to 1,200 m. The missile
+leaves the tube before its main motor lights, then climbs and dives
+onto the target. The arc is lower at short range. After firing, the
+gunner lowers the launcher and waits at least eight seconds before
+selecting another target. Only the launchers fire. Rifles are visual.
+
+Once the team has formed up, each survivor contributes to capture.
 Loss of the aircraft after deployment does not remove the ground team.

@@ -5,7 +5,7 @@ namespace AH16N {
     // state, safety, ammunition, recoil, projectiles, smoke and sound.
     [DefaultExecutionOrder(200)]
     internal sealed class GauDrive:MonoBehaviour {
-        const float Nominal=2600f, Accelerate=.12f, Coast=.52f, Hold=.061f, PulseTime=.022f;
+        const float Nominal=2600f, Accelerate=.12f, Coast=.52f, Hold=.061f, PulseTime=.020f;
         static readonly int Pulse=Shader.PropertyToID("_Pulse");
         readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
         Gun gun;
@@ -23,6 +23,16 @@ namespace AH16N {
             var pulse=g.transform.Find("recoil/muzzle/LB_GauFlash")?.GetComponent<MeshRenderer>();
             if(!cluster||!pulse){LittleOwl.Log.LogWarning("GAU-19 model mismatch. Install the matching aircraft bundle.");return;}
             var motor=g.gameObject.AddComponent<GauDrive>();
+            Fittings.Coat(g.transform.Find(port?"recoil/LB_Gau19L":"recoil/LB_Gau19R"),false);
+            Fittings.Coat(cluster,false,true);
+            // Keep the existing native particle light and shorten its spill
+            // over the belly. Never modify the shared particle light prefab.
+            foreach(var system in pulse.transform.parent.GetComponentsInChildren<ParticleSystem>(true)){
+                var light=system.lights;
+                if(!light.enabled)continue;
+                light.rangeMultiplier*=.64f;
+                light.intensityMultiplier*=.70f;
+            }
             motor.gun=g;motor.rotor=cluster;motor.flash=pulse;
             motor.zero=cluster.localRotation;motor.seed=port?1.26f:5.73f;
         }
@@ -58,7 +68,7 @@ namespace AH16N {
                 sinceShot=0;driveTime=Hold;
                 seed=Mathf.Repeat(seed+2.39996f,6.2831853f);
                 pulseTime=PulseTime;
-                flare=new Vector4(seed,1,1f/(.403f+.098f*Mathf.Sin(seed)),1+.16f*Mathf.Cos(seed*3));
+                flare=new Vector4(seed,1,1f/(.317f+.061f*Mathf.Sin(seed)),1.21f+.135f*Mathf.Cos(seed*3));
             }
             if(driveTime>0||speed>0){
                 // Integrate a smooth speed curve in both directions. A tap during
@@ -78,7 +88,8 @@ namespace AH16N {
                 rotor.localRotation=zero*Quaternion.AngleAxis(phase,Vector3.forward);
             }
             if(pulseTime>0){
-                flare.y=Mathf.SmoothStep(0,1,pulseTime/PulseTime)*Mathf.Min(1f,PulseTime/dt);
+                float t=pulseTime/PulseTime;
+                flare.y=(.84f+.13f*Mathf.Sin(seed*2))*t*t*Mathf.Min(1f,PulseTime/dt);
                 block.SetVector(Pulse,flare);flash.SetPropertyBlock(block);
                 flash.enabled=true;pulseTime=Mathf.Max(0,pulseTime-dt);
             }else if(flash.enabled)flash.enabled=false;

@@ -31,13 +31,13 @@ This produces `Mods\LittleOwl.dll`. It references the local managed assemblies w
 
 ### 2. Aircraft art
 
-Skip this step to use the supplied geometry. To regenerate the editable scene, use Blender 5.3.1 and Python 3 with NumPy on PATH. The script runs the livery UV pass once on the fresh export. This rewrites the model export, so keep hand edits to generated files separately.
+Skip this step to use the supplied geometry. To regenerate the editable scene, use Blender 5.3.1 and Python 3 with NumPy on PATH. The script runs `Paint/atlas.py` followed by `Paint/wrap.py` on the fresh export. The second pass maps the roof and the base of the boom on both detail levels. This rewrites the model export, so keep hand edits to generated files separately.
 
 ```powershell
 .\Build-Airframe.ps1 -BlenderPath 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -Preview
 ```
 
-Open `LittleOwl.blend` and play frames 1–961 at 60 fps. The scene previews startup, rotors and controls. Optional stores are in the Outliner. The plugin drives the in-game displays and squad animations. The included maps work as supplied. Some optional artwork generators use Pillow, NumPy and Windows fonts.
+Open `LittleOwl.blend` and play frames 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“961 at 60 fps. The scene previews startup, rotors and controls. Optional stores are in the Outliner. The plugin drives the in-game displays and squad animations. The included maps work as supplied. Some optional artwork generators use Pillow, NumPy and Windows fonts.
 
 To preview the heavy guns, pass `--gau19` after Blender's `--` separator when running `Model/build.py`. The views `gau19`, `gau19side`, `gau19fit` and `gau19nose` show the installation. Both gun sets are included in the normal export. Run `python Model/rotary_icon.py` with Pillow to regenerate the two transparent side profiles.
 

@@ -6,7 +6,7 @@ namespace AH16N {
     // Unilateral constraint at the centre of the suspended load. Each step
     // accounts for motion of the fairlead, slack, paying out and winching in.
     // GlobalPosition keeps a swinging load independent of world origin shifts.
-    internal sealed class RescueCable : System.IDisposable {
+    internal sealed partial class RescueCable : System.IDisposable {
         internal const float Limit=24, Hook=1.31f, Tare=28, Dock=.048f;
         const float centre=.238f;
         readonly Transform head,box;
@@ -14,13 +14,23 @@ namespace AH16N {
         readonly FlightDeck deck;
         BasketSwing swing;
         Vector2 shownTilt;
-        float payoutTime;
+        float payoutTime,shownTwist;
         readonly LineRenderer wire;
         readonly V[] wirePoints=new V[17];
         readonly Material finish;
         GlobalPosition cg,lastTop;
         V velocity,normal=V.up;
         Q rotation;
+        // Only the visual pose runs between physics ticks. A trailing basket
+        // shares the interpolated translation of the davit. On the surface it
+        // instead follows the world-space contact, just like a boarding pilot.
+        struct Pose {
+            internal V offset,curve;
+            internal Q rotation;
+            internal GlobalPosition anchor;
+            internal float paid,ground,guide;
+        }
+        Pose previous,current;
         float reel,flat;
         internal float Paid { get; private set; }
         internal bool Down {get; private set;}
@@ -42,7 +52,7 @@ namespace AH16N {
             aircraft=a;head=arm;box=cradle;
             deck=a.GetComponent<FlightDeck>();
             var g=new GameObject("Winch cable"){layer=14};g.transform.SetParent(head,false);
-            wire=g.AddComponent<LineRenderer>();wire.useWorldSpace=true;
+            wire=g.AddComponent<LineRenderer>();wire.useWorldSpace=false;
             wire.widthMultiplier=.016f;wire.numCornerVertices=2;wire.numCapVertices=2;
             wire.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On;
             finish=new Material(head.GetComponentInChildren<MeshRenderer>(true).sharedMaterial);
@@ -58,12 +68,14 @@ namespace AH16N {
         }
         internal void Park(bool releasing=false){
             swing=default;
+            ride=default;
             if(releasing)payoutTime=Time.time;
-            else shownTilt=Vector2.zero;
+            else {shownTilt=Vector2.zero;shownTwist=0;}
             Paid=Dock;reel=0;Tension=0;Down=Wet=false;Rest=0;Buoyancy=Draft=flat=0;normal=V.up;
             rotation=head.rotation;
             var b=head.position-head.up*(Hook+Paid);
             cg=(b+head.up*centre).ToGlobalPosition();lastTop=head.position.ToGlobalPosition();
+            previous=current=new Pose{offset=-head.up*(Hook+Paid-centre),rotation=rotation,anchor=lastTop,paid=Paid};
             velocity=aircraft.rb?aircraft.rb.GetPointVelocity(head.position):V.zero;
             if(!releasing)box.SetPositionAndRotation(b,rotation);
             wire.enabled=false;
@@ -74,20 +86,23 @@ namespace AH16N {
                 return;
             }
             var v=aircraft.rb.GetPointVelocity(head.position);
-            swing.Step(dt,v,Q.Inverse(head.rotation),aircraft.GetWindVelocity(),Physics.gravity);
+            swing.Step(dt,v,Q.Inverse(head.rotation),aircraft.GetWindVelocity(),Physics.gravity,
+                V.Dot(aircraft.rb.angularVelocity,head.up));
         }
         internal void StopDocked(){
             swing=default;
         }
         internal void DrawDocked(){
-            if(!swing.Moving&&shownTilt.sqrMagnitude==0)return;
-            Vector2 next=swing.Sample((Time.time-Time.fixedTime)/Time.fixedDeltaTime);
-            if(next.sqrMagnitude>0&&(next-shownTilt).sqrMagnitude<1e-9f)return;
-            shownTilt=next;
+            if(!swing.Moving&&shownTilt.sqrMagnitude==0&&shownTwist==0)return;
+            float alpha=(Time.time-Time.fixedTime)/Time.fixedDeltaTime;
+            Vector2 next=swing.Sample(alpha);
+            float angle=swing.SampleTwist(alpha);
+            if((next.sqrMagnitude>0||angle!=0)&&(next-shownTilt).sqrMagnitude<1e-9f&&Abs(angle-shownTwist)<.00003f)return;
+            shownTilt=next;shownTwist=angle;
             // Both parts share the aircraft parent. Keep the hook tip seated
             // in the snubber, including between physics steps.
             var mount=head.localRotation;
-            var tilt=mount*BasketSwing.Rotation(next);
+            var tilt=mount*BasketSwing.Rotation(next,angle);
             var socket=head.localPosition-mount*V.up*Dock;
             box.SetLocalPositionAndRotation(socket-tilt*V.up*Hook,tilt);
         }
@@ -105,7 +120,7 @@ namespace AH16N {
         void SampleSea(V p){
             for(int i=0;i<pads.Length;i++){
                 offsets[i]=rotation*(pads[i]-V.up*centre);
-                levels[i]=WaterManager.GetPositionOnWater(p+offsets[i]).y;
+                levels[i]=WaterManager.GetPositionOnWater(p+offsets[i]).y+ride.Surface(offsets[i]);
             }
         }
         V Hydro(V p,float level,float passenger,float mass,out V buoyUp){
@@ -129,7 +144,7 @@ namespace AH16N {
             V drag=new V(velocity.x*1.92f,velocity.y*(6.7f+1.65f*Abs(velocity.y)),velocity.z*2.2f);
             return V.up*(Buoyancy/mass)-drag*wet;
         }
-        internal void Step(float dt,bool retract,float passenger){
+        internal void Step(float dt,bool retract,float passenger,float boarding,float sideMass){
             if(dt<=0||!aircraft.rb)return;
             V top=head.position,start=lastTop.ToLocalPosition(),p=cg.ToLocalPosition();
             V vTop=(top-start)/dt;
@@ -141,24 +156,37 @@ namespace AH16N {
             Wet=below&&sea;
             Buoyancy=Draft=0;
             bool touching=Wet&&p.y-centre<floor.y+.22f;
+            float previousYield=ride.travel;
+            if(touching||ride.active)
+                ride.Step(dt,touching,p,head.right,head.forward,passenger,boarding,sideMass,
+                    touching?floor.y-p.y+centre:0);
             if(touching)SampleSea(p);
             // The operator pays out to the waterline plus a small slack
             // allowance. The line and buoyancy determine the actual depth.
-            float deck=below?floor.y+(sea?-.389f:.013f):-100000;
+            float deck=below?floor.y+(sea?0:.013f):-100000;
             float goal=Limit;
             if(below){
-                // Support the shallow draft in hover. As the survivor loads the
-                // basket, take up the slack to keep the collars above the wash.
-                float allowance=sea?-.087f-.158f*SmoothStep(0,1,InverseLerp(20,94,passenger)):.047f;
-                goal=Clamp(top.y-deck-Hook+allowance,Dock,Limit);
+                // A sideways drift lengthens the diagonal. Let the hoist pay
+                // out a limited amount rather than lifting a swimmer by the rail.
+                if(sea){
+                    const float emptyDraft=.247f;
+                    float vertical=Max(.1f,top.y-deck-centre+emptyDraft);
+                    float lateral=touching?Min(.23f,Sqrt(vertical*vertical+
+                        (top.x-p.x)*(top.x-p.x)+(top.z-p.z)*(top.z-p.z))-vertical):0;
+                    goal=Clamp(top.y-deck-Hook+emptyDraft+lateral+
+                        .015f*Clamp01(passenger/100)-ride.heave,Dock,Limit);
+                }else goal=Clamp(top.y-deck-Hook+.047f,Dock,Limit);
             }
             if(retract)goal=Dock;
-            float error=goal-Paid;
+            // The drum follows the mean waterline. Brief elastic travel is
+            // separate from the motor so the brake does not erase seat impact.
+            float error=goal-(Paid-previousYield);
             float speed=(retract?passenger>5?2.27f:3.17f:3.45f);
             float target=Sign(error)*Min(Min(speed,Sqrt(2f*4.3f*Abs(error))),Abs(error)*5.8f);
             reel=MoveTowards(reel,target,dt*5.4f);
             float change=Clamp(reel*dt,Min(error,0),Max(error,0));
             if(Abs(error)<.003f){change=error;reel=0;}
+            change=Clamp(change+ride.travel-previousYield,Dock-Paid,Limit-Paid);
             V impulse=V.zero;
             int sub=Max(2,CeilToInt(dt/.005f));
             float h=dt/sub;
@@ -175,7 +203,7 @@ namespace AH16N {
                 float lockIn=1-SmoothStep(0,1,InverseLerp(.07f,1.35f,Paid));
                 V accel=Physics.gravity-velocity*(.22f*velocity.magnitude/mass)-side*(.44f+4.5f*lockIn);
                 accel+=V.ProjectOnPlane(-head.up*reach-q,dir)*(16*lockIn);
-                if(touching)accel+=Hydro(p,floor.y,passenger,mass,out up);
+                if(touching)accel+=Hydro(p,floor.y+ride.heave,passenger,mass,out up);
                 velocity+=accel*h;
                 p+=velocity*h;
                 if(!sea&&p.y<deck+centre){
@@ -221,47 +249,81 @@ namespace AH16N {
             rb.AddForce(-Physics.gravity*(Tare*moving+passenger*(moving-1)),ForceMode.Force);
             V desired=V.Slerp(V.up,(top-p).normalized,.8f);
             Draft=Wet?Max(0,floor.y-p.y+centre):0;
-            Gap=Wet?Max(0,p.y-centre-floor.y+.292f-.158f*SmoothStep(0,1,InverseLerp(20,94,passenger))):below?p.y-centre-deck:999;
+            Gap=Wet?Max(0,p.y-centre-floor.y+.268f):below?p.y-centre-deck:999;
             flat=MoveTowards(flat,Clamp01(1-Gap/.37f),dt*6);
             desired=V.Slerp(desired,up,flat);
             normal=V.Slerp(normal,desired,1-Exp(-dt*8.5f));
-            V fwd=V.ProjectOnPlane(head.forward,normal);
-            if(fwd.sqrMagnitude>.01f)
-                rotation=Q.Slerp(rotation,Q.LookRotation(fwd,normal),1-Exp(-dt*3.5f));
+            // At speed the line can point almost along the nose. Projecting
+            // forward onto that plane can collapse or flip the basket 180°.
+            // Transport the frame by the tilt instead, retaining the aircraft
+            // heading projected on the water when the floats take the load.
+            Q goalRotation=Q.FromToRotation(head.up,normal)*head.rotation;
+            if(flat>0){
+                V fwd=V.ProjectOnPlane(head.forward,normal);
+                if(fwd.sqrMagnitude>.01f)goalRotation=Q.Slerp(goalRotation,Q.LookRotation(fwd,normal),flat);
+            }
+            rotation=Q.Slerp(rotation,goalRotation,1-Exp(-dt*3.5f));
+            if(ride.active)ride.Tilt(dt,up,ref rotation);
             rotation=Q.Slerp(head.rotation,rotation,moving);
             Down=below&&Gap<.086f&&up.y>.79f&&Abs(velocity.y)<.8f;
             Rest=Down?Min(Rest+dt,10):0;
+            previous=current;
+            current.offset=p-top;current.rotation=rotation;
+            current.anchor=lastTop;current.paid=Paid;current.ground=flat;
+            // A fast recall needs room to straighten a strongly trailing load.
+            // Ease into the guide over the same interval as the davit restraint.
+            // A slow hover or a rail in the water keeps the short capture path.
+            float catchIn=retract?(1-flat)*SmoothStep(0,1,InverseLerp(4,19,velocity.magnitude)):0;
+            current.guide=MoveTowards(previous.guide,catchIn,dt*3.6f);
+            V span=current.offset+rotation*V.up*(Hook-centre);
+            float slack=Max(0,Paid-span.magnitude);
+            // Ease the first centimetres of slack so tiny fluctuations around
+            // full tension cannot repeatedly pop a bow into the wire.
+            float bow=Min(.48f,.45f*Sqrt(slack*Paid*InverseLerp(0,.02f,slack)));
+            V cross=V.ProjectOnPlane(-velocity,span);
+            V targetCurve=V.ClampMagnitude(cross*.004f,.16f)*Clamp01(Paid/8)+
+                          (V.down*.36f+head.right*.89f)*bow;
+            current.curve=V.Lerp(previous.curve,targetCurve,1-Exp(-dt*21f));
         }
         internal void Draw(){
-            V a=head.position,b=Base;
-            var q=rotation;
-            if(Paid<.56f){
-                float k=SmoothStep(0,1,InverseLerp(Dock,.56f,Paid));
+            float f=Clamp01((float)(Time.timeAsDouble-Time.fixedTimeAsDouble)/Time.fixedDeltaTime);
+            float paid=Lerp(previous.paid,current.paid,f);
+            Q q=Q.Slerp(previous.rotation,current.rotation,f);
+            V a=head.position,offset=V.Lerp(previous.offset,current.offset,f);
+            float ground=Lerp(previous.ground,current.ground,f);
+            if(ground>0)
+                offset+=(V.Lerp(previous.anchor.ToLocalPosition(),current.anchor.ToLocalPosition(),f)-a)*ground;
+            V b=offset-q*V.up*centre;
+            float capture=Lerp(.56f,1.95f,Lerp(previous.guide,current.guide,f));
+            if(paid<capture){
+                float k=SmoothStep(0,1,InverseLerp(Dock,capture,paid));
                 var guide=head.rotation;
-                if(shownTilt.sqrMagnitude>0){
+                if(shownTilt.sqrMagnitude>0||shownTwist!=0){
                     // Only carry the last rendered tilt through the first
                     // fraction of payout. An immediate recall must also settle.
                     float t=(Time.time-payoutTime)/.4f;
-                    if(t>=1)shownTilt=Vector2.zero;
-                    else guide*=BasketSwing.Rotation(shownTilt*SmoothStep(1,0,t));
+                    if(t>=1){shownTilt=Vector2.zero;shownTwist=0;}
+                    else{
+                        float fade=SmoothStep(1,0,t);
+                        guide*=BasketSwing.Rotation(shownTilt*fade,shownTwist*fade);
+                    }
                 }
-                b=V.Lerp(a-head.up*Paid-guide*V.up*Hook,b,k);q=Q.Slerp(guide,q,k);
+                V tip=V.Lerp(-head.up*paid,b+q*V.up*Hook,k);
+                q=Q.Slerp(guide,q,k);
+                b=tip-q*V.up*Hook;
             }
-            box.SetPositionAndRotation(b,q);
-            bool show=Paid>Dock+.001f;
+            box.SetPositionAndRotation(a+b,q);
+            bool show=paid>Dock+.001f;
             wire.enabled=show;
             if(!show)return;
-            V tip=b+q*V.up*Hook;
-            var span=tip-a;
-            float slack=Max(0,Paid-span.magnitude);
-            // Free spans bow with speed. Slack is visible after touchdown.
-            float bow=Min(.48f,.45f*Sqrt(slack*Paid));
-            V cross=V.ProjectOnPlane(-velocity,span);
-            V curve=V.ClampMagnitude(cross*.004f,.16f)*Clamp01(Paid/8)+
-                    (V.down*.36f+head.right*.89f)*bow;
+            // Both endpoints, and the bow, use the same render sample. Work
+            // in the davit's local space across floating-origin corrections.
+            var inverse=Q.Inverse(head.rotation);
+            V span=inverse*(b+q*V.up*Hook);
+            V curve=inverse*V.Lerp(previous.curve,current.curve,f)*Clamp01(paid/capture);
             for(int i=0;i<wirePoints.Length;i++){
                 float t=(float)i/(wirePoints.Length-1);
-                wirePoints[i]=a+span*t+curve*(4*t*(1-t));
+                wirePoints[i]=span*t+curve*(4*t*(1-t));
             }
             wire.SetPositions(wirePoints);
         }

@@ -137,6 +137,30 @@ namespace AH16N {
             c.roll+=fraction*fade*trim;
             c.pitch+=fraction*fade*nose;
         }
-        internal void CancelDeparture(){lifting=false;}
+        float rollMean,pitchMean;
+        bool collectivePrimed;
+
+        // At speed a quick change in blade loading briefly rolls the disc
+        // and lifts the nose. Feed forward only the change in collective.
+        // There is no attitude target, velocity correction or change in lift.
+        internal void CollectiveTrim(ControlInputs c){
+            float dt=Time.fixedDeltaTime,lever=c.throttle;
+            if(!collectivePrimed||dt<=0f||dt>.1f||!a.rb||a.rb!=calibratedBody||
+               a.simplePhysics||onShoe||!shaft||!mastPart||mastPart.IsDetached()||
+               shaft.GetRPMRatio()<.88f||Time.fixedTimeAsDouble-balancedAt>1.5*dt){
+                rollMean=pitchMean=lever;
+                collectivePrimed=true;
+                return;
+            }
+            rollMean+=(lever-rollMean)*dt/(.19f+dt);
+            pitchMean+=(lever-pitchMean)*dt/(.31f+dt);
+            float forward=Vector3.Dot(a.rb.linearVelocity,a.transform.forward);
+            if(forward<=5f)return;
+            float demand=Max(Abs(c.pitch),Max(Abs(c.roll),Abs(c.yaw)));
+            float weight=InverseLerp(5f,55f,forward)*(1f-SmoothStep(0,1,InverseLerp(.055f,.31f,demand)));
+            c.roll=Clamp(c.roll-Clamp((lever-rollMean)*.226f*weight,-.068f,.068f),-1f,1f);
+            c.pitch=Clamp(c.pitch+Clamp((lever-pitchMean)*.216f*weight,-.064f,.064f),-1f,1f);
+        }
+        internal void CancelDeparture(){lifting=false;collectivePrimed=false;}
     }
 }

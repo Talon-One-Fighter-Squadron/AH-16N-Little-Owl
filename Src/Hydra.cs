@@ -44,12 +44,28 @@ namespace AH16N {
             Before(typeof(Aircraft),"set_Networkloadout",nameof(CheckSaved));
             Before(typeof(WeaponManager),"SpawnWeapons",nameof(CheckSpawn));
         }
-        // Limit excess direct damage on armored hulls. The game still
-        // resolves angle, penetration, splash and damage to separate parts.
-        // Scope this to the individual Owl rocket during its contact only.
-        static void Impact(Missile __instance,IDamageable __0,ref float ___pierceDamage,out float __state){
+        // Scope direct-hit adjustments to the individual projectile during
+        // this contact. Leave the game in charge of splash and hit effects.
+        static void Impact(Missile __instance,IDamageable __0,V __2,ref float ___pierceDamage,out float __state){
             __state=0;
-            if(!Owns(__instance.GetWeaponInfo())||__0==null||!(__0.GetUnit() is GroundVehicle))return;
+            if(__0==null||!(__0.GetUnit() is GroundVehicle vehicle))return;
+            // Only the deployed Owl team's own AT round on an MBT.
+            // Preserve stock damage on other vehicles and other shooters.
+            if(vehicle.definition&&(vehicle.definition.jsonKey=="MBT1"||vehicle.definition.jsonKey=="MBT")&&
+                __instance.owner is Container source&&source&&source.TryGetComponent<Sentry>(out var member)&&
+                member.inFlight==__instance&&!member.AA&&__instance.definition&&__instance.definition.jsonKey=="Missile_G2G"){
+                var plate=__0.GetArmorProperties();
+                if(plate==null)return;
+                // Both stock tanks have 100 HP critical parts. Budget one
+                // direct hit through the game's angle and resistance pass.
+                // A near miss never calls this path. No extra blast radius.
+                float incidence=Mathf.Max(.5f,V.Dot(-__instance.transform.forward,__2));
+                float direct=plate.pierceArmor+105f*Mathf.Max(.01f,plate.pierceTolerance);
+                __state=___pierceDamage;
+                ___pierceDamage=Mathf.Max(__state,direct/incidence);
+                return;
+            }
+            if(!Owns(__instance.GetWeaponInfo()))return;
             var armour=__0.GetArmorProperties();
             if(armour==null||armour.pierceArmor<500f)return;
             __state=___pierceDamage;

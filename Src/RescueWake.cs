@@ -12,7 +12,7 @@ namespace AH16N {
         struct Crest {
             internal GlobalPosition site;
             internal V axis,drift;
-            internal float born,life,width,bend,alpha,phase;
+            internal float born,life,width,bend,alpha,phase,loft;
         }
         struct Source {
             GlobalPosition previous;
@@ -29,6 +29,7 @@ namespace AH16N {
         Source port,starboard,body,collar;
         int next,shown;
         bool disposed;
+        Aircraft aircraft;
         GameObject root;
         MeshRenderer view;
         Mesh mesh;
@@ -41,7 +42,23 @@ namespace AH16N {
         static float Ease(float v,float a,float b)=>SmoothStep(0,1,InverseLerp(a,b,v));
         static V Tangent(V normal)=>new V(-normal.z,0,normal.x);
 
+        internal static void SetTransparent(Material foam){
+            foam.SetFloat("_Metallic",0);foam.SetFloat("_Smoothness",.04f);
+            foam.DisableKeyword("_METALLICSPECGLOSSMAP");
+            foam.DisableKeyword("_OCCLUSIONMAP");foam.DisableKeyword("_NORMALMAP");
+            foam.SetOverrideTag("RenderType","Transparent");
+            foam.SetFloat("_Surface",1);foam.SetFloat("_Blend",0);
+            foam.SetFloat("_ZWrite",0);foam.SetFloat("_Cull",(float)CullMode.Off);
+            foam.SetFloat("_SrcBlend",(float)BlendMode.SrcAlpha);
+            foam.SetFloat("_DstBlend",(float)BlendMode.OneMinusSrcAlpha);
+            foam.SetFloat("_SrcBlendAlpha",1);
+            foam.SetFloat("_DstBlendAlpha",(float)BlendMode.OneMinusSrcAlpha);
+            foam.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            foam.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            foreach(var pass in new[]{"ShadowCaster","DepthOnly","DepthNormals","MotionVectors"})foam.SetShaderPassEnabled(pass,false);
+        }
         bool Prepare(Transform basket){
+            aircraft=basket.GetComponentInParent<Aircraft>();
             var renderer=basket.GetComponentInChildren<MeshRenderer>(true);
             if(!renderer||!renderer.sharedMaterial)return false;
             // The rescue kit's lit shader tracks the sun and moon. The second
@@ -56,19 +73,7 @@ namespace AH16N {
             foam=new Material(renderer.sharedMaterial){name="Owl • broken foam",renderQueue=3051,hideFlags=HideFlags.HideAndDontSave};
             foam.SetTexture("_BaseMap",softness);
             foam.SetColor("_BaseColor",new Color(.81f,.93f,.94f,1));
-            foam.SetFloat("_Metallic",0);foam.SetFloat("_Smoothness",.04f);
-            foam.DisableKeyword("_METALLICSPECGLOSSMAP");
-            foam.DisableKeyword("_OCCLUSIONMAP");foam.DisableKeyword("_NORMALMAP");
-            foam.SetOverrideTag("RenderType","Transparent");
-            foam.SetFloat("_Surface",1);foam.SetFloat("_Blend",0);
-            foam.SetFloat("_ZWrite",0);foam.SetFloat("_Cull",(float)CullMode.Off);
-            foam.SetFloat("_SrcBlend",(float)BlendMode.SrcAlpha);
-            foam.SetFloat("_DstBlend",(float)BlendMode.OneMinusSrcAlpha);
-            foam.SetFloat("_SrcBlendAlpha",1);
-            foam.SetFloat("_DstBlendAlpha",(float)BlendMode.OneMinusSrcAlpha);
-            foam.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            foam.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            foreach(var pass in new[]{"ShadowCaster","DepthOnly","DepthNormals","MotionVectors"})foam.SetShaderPassEnabled(pass,false);
+            SetTransparent(foam);
             points=new V[Capacity*Stride];uv=new Vector2[points.Length];
             var normals=new V[points.Length];
             var indices=new int[Capacity*(Rows-1)*12];
@@ -90,21 +95,22 @@ namespace AH16N {
             return true;
         }
 
-        void Mark(V point,V outward,float size,float strength,bool speck){
+        void Mark(V point,V outward,float size,float strength,bool speck,float splash=0){
             V across=Tangent(outward);
             float half=size*(speck?Pick(.012f,.034f):Pick(.061f,.145f));
+            float life=splash>0?Pick(.18f,.39f)*Sqrt(splash):speck?Pick(.26f,.63f):Pick(.54f,1.14f);
             pool[next]=new Crest{
-                site=point.ToGlobalPosition(),born=Time.time,
-                life=speck?Pick(.26f,.63f):Pick(.54f,1.14f),
+                site=point.ToGlobalPosition(),born=Time.time,life=life,
+                loft=splash>0?4.905f*life*life:0,
                 axis=(across+outward*Pick(-.44f,.44f))*half,
-                drift=outward*Pick(.09f,.32f)+across*Pick(-.069f,.069f),
+                drift=outward*(Pick(.09f,.32f)+1.6f*splash)+across*Pick(-.069f,.069f),
                 width=size*(speck?Pick(.005f,.014f):Pick(.013f,.031f)),
                 bend=half*Pick(.1f,.29f),alpha=strength*Pick(.62f,.98f),phase=Pick(0,2*PI)
             };
             next=(next+1)%Capacity;
         }
-        void Scatter(V point,V outward,float size,float strength){
-            if(strength<.025f)return;
+        V Scatter(V point,V outward,float size,float strength){
+            if(strength<.025f)return point;
             point=WaterManager.GetPositionOnWater(point);
             Mark(point,outward,size,strength,false);
             int count=random.Next(1,4);
@@ -112,6 +118,7 @@ namespace AH16N {
                 V delta=outward*Pick(-.074f,.068f)+Tangent(outward)*Pick(-.14f,.14f);
                 Mark(point+delta*size,outward,size,strength,true);
             }
+            return point;
         }
         void Hand(ref Source hand,Transform wrist,V side,float swim,float dt){
             if(!wrist||swim<=0){hand=default;return;}
@@ -159,7 +166,13 @@ namespace AH16N {
             V local=pad<4?new V(.38f*sign,0,(pad<2?-.4f:.4f)+Pick(-.138f,.138f)):
                 new V(Pick(-.18f,.18f),0,.759f*sign);
             V outward=Flat((pad<4?basket.right:basket.forward)*sign).normalized;
-            Scatter(basket.TransformPoint(local),outward,Pick(.68f,1.04f),contact*(.52f+.45f*churn));
+            V edge=Scatter(basket.TransformPoint(local),outward,Pick(.68f,1.04f),contact*(.52f+.45f*churn));
+            // A moving pontoon throws a few beads off its leading edge. The
+            // same crest pool and draw call carry these brief ballistic arcs.
+            float splash=contact*Clamp01((Max(0,V.Dot(speed,outward))+Abs(speed.y))*.79f);
+            if(splash>.16f){
+                for(int i=0;i<3;i++)Mark(edge+Tangent(outward)*Pick(-.072f,.072f),outward,.82f,.85f,true,splash);
+            }
         }
         void Draw(V origin){
             int count=0;
@@ -172,6 +185,7 @@ namespace AH16N {
                 float opacity=bit.alpha*Ease(t,0,.142f)*(1-Ease(t,.225f,1));
                 V normal=bit.drift.normalized;
                 V center=bit.site.ToLocalPosition()-origin+bit.drift*(bit.life*t*(1-.41f*t));
+                center.y+=bit.loft*t*(1-t);
                 V axis=bit.axis*(.67f+.58f*t);
                 for(int j=0;j<Rows;j++){
                     float u=j/(Rows-1f),s=2*u-1,taper=1-s*s;
@@ -194,7 +208,19 @@ namespace AH16N {
         }
         internal void Update(Transform basket,float draft,Transform leftWrist,Transform rightWrist,Transform hip,float swimAmount){
             if(disposed||!basket)return;
-            if(!root&&(draft<=0&&(!hip||swimAmount<=0)||!Prepare(basket)))return;
+            var camera=CameraStateManager.i?CameraStateManager.i.mainCamera:null;
+            if(!basket.gameObject.activeInHierarchy||(aircraft&&(aircraft.disabled||aircraft.displayDetail<=1))||
+               !camera||!camera.isActiveAndEnabled||
+               (camera.transform.position-basket.position).sqrMagnitude>10000){
+                if(view&&view.enabled)view.enabled=false;
+                body=port=starboard=collar=default;
+                return;
+            }
+            if(shown==0&&draft<=0&&(!hip||swimAmount<=0)){
+                body=port=starboard=collar=default;
+                return;
+            }
+            if(!root&&!Prepare(basket))return;
             float dt=Min(Time.deltaTime,.0667f);
             if(dt>0){
                 Floats(basket,draft,dt);

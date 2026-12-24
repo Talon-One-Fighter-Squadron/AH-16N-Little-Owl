@@ -113,10 +113,14 @@ namespace AH16N {
         }
         public void Horizon(float pitch,float bank){
             // The symbol remains fixed. Roll and pitch rotate the earth interface.
-            float d=Mathf.Clamp(pitch*4.6f,-300f,300f),angle=-bank*Mathf.Deg2Rad;
+            const float pixelsPerDegree=4.4f;
+            float d=Mathf.Clamp(pitch*pixelsPerDegree,-300f,300f),angle=-bank*Mathf.Deg2Rad;
             float co=Mathf.Cos(angle),si=Mathf.Sin(angle);
-            const int mid=208;
-            for(int y=84;y<332;y++){
+            // Keep the complete compass strip fixed, including during a roll.
+            // Centre the attitude indicator in the remaining glass.
+            const int top=126,bottom=330,mid=(top+bottom)/2;
+            Rect(0,84,480,top-84,steel);
+            for(int y=top;y<bottom;y++){
                 float h=(y-mid)*co-d-240*si;
                 int q=(height-y-1)*width;
                 // Uniform rows need no per-pixel horizon test. Keep the
@@ -131,17 +135,25 @@ namespace AH16N {
             }
             for(int n=-17;n<=17;n++){
                 if(n==0)continue;
-                float v=d+n*23f;
-                if(Math.Abs(v)>103)continue;
+                float v=d+n*(5*pixelsPerDegree);
+                if(Math.Abs(v)>95)continue;
                 float x=240+v*si,y=mid+v*co;
                 int half=n%2==0?38:18;
-                if(y-half*Math.Abs(si)<86||y+half*Math.Abs(si)>330)continue;
+                // Account for both outer tips, the stroke and rounding. Upright
+                // numerals have a separate footprint outside the rotating lines.
+                float rise=half*Math.Abs(si);
+                if(y-rise<top+3||y+rise>bottom-4)continue;
                 for(int j=-1;j<=1;j+=2){
                     float u=j*half,inner=j*(half==38?10:0);
                     Line(x+co*u,y-si*u,x+co*inner,y-si*inner,white,3);
                     if(half==38){
-                        int yp=Mathf.RoundToInt(y-53*j*si)-8;
-                        if(yp>=86&&yp<312)Mid(Mathf.RoundToInt(x+j*53*co),yp,Digits(Math.Abs(n*5)),white,15);
+                        int xp=Mathf.RoundToInt(x+j*57*co),yp=Mathf.RoundToInt(y-57*j*si)-7;
+                        if(yp<top+3||yp+15>bottom-3)continue;
+                        if(yp+15>298&&xp+12>338)continue; // Bank readout.
+                        // The fixed aircraft symbol is drawn last. Do not leave
+                        // fragments of a pitch number behind either wing.
+                        if(yp+15>mid-8&&yp<mid+21&&Math.Abs(xp-240)<94)continue;
+                        Mid(xp,yp,Digits(Math.Abs(n*5)),white,15);
                     }
                 }
             }
@@ -151,7 +163,7 @@ namespace AH16N {
                 Line(b,mid,a,mid,amber,5);Line(a,mid,a,mid+14,amber,5);
             }
             Rect(232,mid-8,17,17,black);Rect(235,mid-5,11,11,amber);
-            Rect(0,83,480,3,dim);Rect(0,330,480,3,dim);
+            Rect(0,83,480,3,dim);Rect(0,top-2,480,2,dim);Rect(0,bottom,480,3,dim);
         }
     }
 }

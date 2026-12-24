@@ -15,8 +15,15 @@ namespace AH16N {
             internal V3 rest;
             internal float leading,trailing;
             internal bool live;
+            MeshFilter barsFilter;
+            Mesh original,flex;
+            V3[] neutral,posed,baseNormals,normals;
+            float[] weights,gradients;
+            float outward;
             internal void Initialize(UnitPart p,Transform shoe,Transform bars,int n){
                 carrier=p;rail=shoe;legs=bars;rest=rail.localPosition;
+                outward=n==0?-1:1;
+                barsFilter=bars.GetComponent<MeshFilter>();
                 var contacts=p.GetComponentsInChildren<LandingGear>(true);
                 foreach(var pad in contacts){
                     if(pad.name=="Fixed skid "+n)front=pad.transform.Find("bumpstop_L");
@@ -52,13 +59,66 @@ namespace AH16N {
                 float ratio=extra/span;
                 end=Max(end,(required-relief+ratio*opposite)/(1+ratio));
             }
+            // Both cross tubes share one 1,525-vertex skin. Keep their end
+            // fittings rigid and bend only the unsupported span in between.
+            bool PrepareBars(){
+                if(!barsFilter||!barsFilter.sharedMesh||!barsFilter.sharedMesh.isReadable)return false;
+                original=barsFilter.sharedMesh;
+                neutral=original.vertices;baseNormals=original.normals;
+                if(neutral.Length!=baseNormals.Length)return false;
+                posed=new V3[neutral.Length];normals=new V3[neutral.Length];
+                weights=new float[neutral.Length];gradients=new float[neutral.Length];
+                for(int i=0;i<neutral.Length;i++){
+                    float u=Clamp01((neutral[i].y+.58f)/.48f);
+                    weights[i]=u*u*(3-2*u);
+                    gradients[i]=6*u*(1-u)/.48f;
+                }
+                flex=barsFilter.mesh;
+                flex.MarkDynamic();
+                return true;
+            }
+            void FlexBars(float mid,Q q,V3 contact){
+                if(!flex&&!PrepareBars()){
+                    legs.localScale=new V3(1,1-mid/.647f,1);
+                    legs.localPosition=V3.up*(-.683f*mid/.647f);
+                    return;
+                }
+                // The inverse rail pose fixes the complete upper bushings
+                // in the belly. The saddles remain in rail space. Derive
+                // outward flex from each spring's measured compression.
+                V3 up=Q.Inverse(q)*V3.up;
+                float c=up.y,s=up.z;
+                float frontBow=outward*Min(.024f,.30f*Max(0,leading+.1505f-pad));
+                float rearBow=outward*Min(.024f,.30f*Max(0,trailing+.171f-pad));
+                for(int i=0;i<neutral.Length;i++){
+                    V3 p=neutral[i],n=baseNormals[i];
+                    float w=weights[i],g=gradients[i];
+                    float y=p.y-contact.y,z=p.z-contact.z;
+                    float dy=(c-1)*y-s*z-c*mid,dz=s*y+(c-1)*z-s*mid;
+                    float bow=p.z>0?frontBow:rearBow;
+                    posed[i]=new V3(p.x+4*bow*w*(1-w),p.y+w*dy,p.z+w*dz);
+                    // Inverse transpose of that bend. Preserve the authored
+                    // tube shading without rebuilding triangles or tangents.
+                    float zz=1+(c-1)*w,yy=zz+g*dy,yz=-s*w,zy=s*w+g*dz;
+                    float ny=n.y-n.x*4*bow*g*(1-2*w);
+                    normals[i]=new V3(n.x*(yy*zz-yz*zy),ny*zz-n.z*zy,n.z*yy-ny*yz).normalized;
+                }
+                flex.SetVertices(posed);flex.SetNormals(normals);
+            }
+            internal void Unseat(){
+                if(!live)return;
+                live=false;
+                if(rail){rail.localPosition=rest;rail.localRotation=Q.identity;}
+                if(legs){legs.localPosition=V3.zero;legs.localRotation=Q.identity;legs.localScale=V3.one;}
+                if(flex){
+                    if(barsFilter&&barsFilter.sharedMesh==flex)barsFilter.sharedMesh=original;
+                    UnityEngine.Object.Destroy(flex);
+                    flex=null;neutral=posed=baseNormals=normals=null;weights=gradients=null;
+                }
+            }
             internal void Pose(){
                 if(!Intact){
-                    if(live){
-                        live=false;
-                        if(rail){rail.localPosition=rest;rail.localRotation=Q.identity;}
-                        if(legs){legs.localPosition=V3.zero;legs.localRotation=Q.identity;legs.localScale=V3.one;}
-                    }
+                    Unseat();
                     return;
                 }
                 // Read the current interpolated surface positions. Wheel spin and axle
@@ -83,12 +143,7 @@ namespace AH16N {
                 var contact=new V3(0,-.770f,.2565f);
                 rail.localRotation=q;
                 rail.localPosition=rest+contact+V3.up*mid-q*contact;
-                // Keep the cross tube feet engaged with both saddles and the
-                // upper ends buried in their sockets. No accumulated rotations.
-                // Socket and saddle stations in the extended mesh are at
-                // -.036 and -.683 from the rail pivot, respectively.
-                legs.localScale=new V3(1,1-mid/.647f,1);
-                legs.localPosition=V3.up*(-.683f*mid/.647f);
+                FlexBars(mid,q,contact);
             }
         }
         readonly Runner[] runners=new Runner[2];
@@ -285,6 +340,7 @@ namespace AH16N {
         }
         void FreeShoes(){
             ResetShoes();
+            foreach(var runner in runners)runner?.Unseat();
             if(knock)Destroy(knock.gameObject);
             if(grind)Destroy(grind.gameObject);
             if(bump)Destroy(bump);

@@ -6,10 +6,24 @@ using static UnityEngine.Mathf;
 
 namespace AH16N {
     public sealed partial class LittleOwl {
+        // Aimed misses count too. Use the actual gun discharge, not selection
+        // or an aim update. No per-frame proximity scan or global target change.
+        static void GuardUnderFire(Unit ___owner,Unit __8,Turret ___turret,Gun ___gun,bool ___visualOnly){
+            if(___visualOnly)return;
+            // For plain ammunition AddBullet's explicit target is often null.
+            // The firing turret/weapon still carries the native target.
+            Unit aimed=__8;
+            if(aimed==null&&___turret)aimed=___turret.GetTarget();
+            if(aimed==null&&___gun)aimed=___gun.GetTarget();
+            if(!(aimed is Container c)||!c.definition||c.definition.jsonKey!=Transport.GuardId||!c.IsServer)return;
+            var s=c.GetComponent<Sentry>();
+            if(s&&!s.lost)s.detail?.Incoming(c,___owner);
+        }
         static void DismountHit(Unit __instance,PersistentID __0,float __1){
             if(!(__instance is Container c)||!c.definition||c.definition.jsonKey!=Transport.GuardId)return;
             var s=c.GetComponent<Sentry>();
             if(!s||s.lost||__1<=0||!__0.TryGetUnit(out var source)||!source)return;
+            if(c.IsServer)s.detail?.Incoming(c,source);
             var diff=c.transform.position-source.transform.position;
             s.impulse=V.ProjectOnPlane(diff,V.up).normalized*Lerp(.33f,1.12f,Clamp01(Sqrt(__1/1350f)));
         }
@@ -23,7 +37,34 @@ namespace AH16N {
         GlobalPosition basePosition;
         Q frame;
         float life,scale,clock,awakeFor;
-        bool airborne,hit;
+        bool airborne,hit,fromSeat,atSea,hasFloor;
+        V tumble;
+        internal void FromSeat(Rider r,int slot,V velocity,V outward,bool crash){
+            fromSeat=airborne=true;
+            rider=r;scale=transform.localScale.x;
+            var forward=V.ProjectOnPlane(outward,V.up);
+            if(forward.sqrMagnitude<.01f)forward=V.forward;
+            frame=Q.LookRotation(forward.normalized,V.up);
+            float side=(slot&1)==0?1:-1;
+            tumble=new V((crash?2.23f:1.52f)+.24f*Sin(slot),side*.46f,side*(.53f+.24f*Cos(slot)));
+            StartPose(r,slot,transform.position-V.up*.89f,V.zero,velocity);
+        }
+
+        // Follow the pelvis instead of anchoring the renderer at a predicted
+        // impact point many metres away. This also keeps culling bounds valid.
+        void TrackFall(ref V origin){
+            var hip=origin+frame*(pos[0]*scale);
+            var probe=hip+V.up*1.34f;
+            bool solid=Physics.Raycast(probe,V.down,out var contact,3.5f,PhysicsLayers.StaticsMask,QueryTriggerInteraction.Ignore);
+            float sea=WaterManager.GetPositionOnWater(hip).y;
+            atSea=!solid||contact.point.y<sea;
+            float y=atSea?sea:contact.point.y;
+            hasFloor=hip.y-y<1.29f;
+            V next=new V(hip.x,hasFloor?y:hip.y-.89f,hip.z);
+            V delta=Q.Inverse(frame)*(next-origin)/scale;
+            for(int j=0;j<used;j++){pos[j]-=delta;prev[j]-=delta;}
+            basePosition=next.ToGlobalPosition();origin=next;
+        }
         float sinceHit,impactSpeed;
         System.Action<Rider,V,float> onTouch;
         const float interval=1f/110;
@@ -52,8 +93,12 @@ namespace AH16N {
         }
         void Triangle(int a,int b,int c){Join(a,b);Join(a,c);Join(b,c);}
         void MeasureFloor(V origin){
-            for(int i=0;i<cells;i++)for(int j=0;j<cells;j++){
+            // Many passengers can land on one frame. A five-by-five grid
+            // handles these impacts, keeping the detailed footfall grid for troops.
+            int stride=fromSeat?5:1;
+            for(int i=0;i<cells;i+=stride)for(int j=0;j<cells;j+=stride){
                 V probe=origin+frame*(new V(i-cells/2,0,j-cells/2)*scale*spacing);
+                floor[i+j*cells]=0;
                 if(!Physics.Raycast(probe+V.up*1.25f,V.down,out var hit,2.85f,PhysicsLayers.StaticsMask,QueryTriggerInteraction.Ignore))continue;
                 floor[i+j*cells]=Clamp((hit.point.y-origin.y)/scale,-1.07f,1.02f);
             }
@@ -61,9 +106,11 @@ namespace AH16N {
         float Elevation(V p){
             float a=Clamp(cells/2+p.x/spacing,0,cells-1.001f);
             float b=Clamp(cells/2+p.z/spacing,0,cells-1.001f);
-            int i=(int)a,j=(int)b;
+            int stride=fromSeat?5:1;
+            int i=(int)a/stride*stride,j=(int)b/stride*stride;
             int k=i+j*cells;
-            return Lerp(Lerp(floor[k],floor[k+1],a-i),Lerp(floor[k+cells],floor[k+cells+1],a-i),b-j);
+            float u=(a-i)/stride,v=(b-j)/stride;
+            return Lerp(Lerp(floor[k],floor[k+stride],u),Lerp(floor[k+cells*stride],floor[k+cells*stride+stride],u),v);
         }
         internal void Begin(Rider r,int slot,Transform from,V impulse){
             rider=r;scale=transform.localScale.x;
@@ -78,7 +125,7 @@ namespace AH16N {
         }
         void StartPose(Rider r,int slot,V ground,V impulse,V falling){
             basePosition=ground.ToGlobalPosition();
-            MeasureFloor(ground);
+            if(!fromSeat)MeasureFloor(ground);
             Q align=Q.Inverse(frame)*transform.rotation;
             V center=Q.Inverse(frame)*(transform.position-ground)/scale;
             r.StartCollapse(pos,center,align);
@@ -136,14 +183,14 @@ namespace AH16N {
                 if(i==3||i==19||i==20)velocity+=new V(-k*.16f,-.14f,.29f);
                 if(airborne){
                     V body=pos[i]-pos[0];
-                    velocity=Q.Inverse(frame)*falling/scale+V.Cross(new V(.618f,k*.328f,-k*.63f),body);
+                    velocity=Q.Inverse(frame)*falling/scale+V.Cross(fromSeat?tumble:new V(.618f,k*.328f,-k*.63f),body);
                     if(i==6||i==12)velocity+=new V(i==6?-1:1,-.66f,.123f);
                 }
                 prev[i]=pos[i]-velocity*interval;
             }
             r.Place(ground,frame,scale);
             r.Drape(pos);
-            if(!airborne)CatchRecent();
+            if(!airborne||fromSeat)CatchRecent();
         }
         void TimeStep(){
             float drag=airborne&&!hit?.99945f:life<.73f||awakeFor>1.64f?.994f:.982f;
@@ -164,10 +211,17 @@ namespace AH16N {
                     V push=axis*((d-Clamp(d,c.min,c.max))*c.weight/(d*(w+u)));
                     pos[c.a]+=push*w;pos[c.b]-=push*u;
                 }
+                if(fromSeat&&!hasFloor)continue;
                 for(int i=0;i<used;i++){
-                    float limit=Elevation(pos[i])+size[i];
+                    float limit=(fromSeat&&!hit?0:Elevation(pos[i]))+size[i];
                     if(pos[i].y>limit)continue;
-                    if(airborne&&!hit&&i<25){hit=true;sinceHit=life;}
+                    if(airborne&&!hit&&i<25){
+                        hit=true;sinceHit=life;
+                        if(fromSeat){
+                            if(atSea)Destroy(gameObject,.56f);
+                            else MeasureFloor(basePosition.ToLocalPosition());
+                        }
+                    }
                     float down=pos[i].y-prev[i].y;
                     pos[i].y=limit;
                     if(pass==0||pass==8){
@@ -192,8 +246,12 @@ namespace AH16N {
             if(life<2.6f||airborne||awakeFor>0){
                 awakeFor=Max(0,awakeFor-dt);
                 clock+=dt;
-                while(clock>=interval){TimeStep();clock-=interval;}
-                if(!airborne)FollowFloor(ref ground);
+                while(clock>=interval){
+                    if(fromSeat&&!hit)TrackFall(ref ground);
+                    TimeStep();clock-=interval;
+                }
+                if(fromSeat)rider.Place(ground,frame,scale);
+                if(!airborne||fromSeat&&hit&&!atSea)FollowFloor(ref ground);
                 rider.Drape(pos);
                 if(airborne&&hit&&life-sinceHit>=.32f){
                     airborne=false;life=.32f;
@@ -220,6 +278,7 @@ namespace AH16N {
             pos[23]=pos[6]+poseR[6]*(V.down*.105f);
             pos[24]=pos[12]+poseR[12]*(V.down*.105f);
             if(HasTube){
+                ReleaseGloves();
                 pos[27]=origin+align*tube.localPosition;
                 tube.localRotation=align*tube.localRotation;
                 V half=tube.localRotation*(V.forward*.543f);
@@ -247,7 +306,6 @@ namespace AH16N {
                 Q q=tube.localRotation;
                 Q align=Q.FromToRotation(q*V.forward,pos[25]-pos[26]);
                 tube.SetLocalPositionAndRotation((pos[25]+pos[26])*.5f,(align*q).normalized);
-                Strap();
             }
             for(int j=0;j<2;j++){
                 int i=4+6*j;

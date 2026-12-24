@@ -7,11 +7,47 @@ using static UnityEngine.Mathf;
 namespace AH16N {
     internal sealed partial class Perimeter {
         internal float formedAt;
-        internal bool Room(Sentry mover,V p){
-            foreach(var other in soldiers){
-                if(!other||other==mover||other.lost)continue;
-                if((other.transform.position-p).sqrMagnitude<4.22f||
-                    other.moving&&(other.stop.ToLocalPosition()-p).sqrMagnitude<4.22f)return false;
+        // Reserve the whole landing pattern before the first rider exits.
+        // Query these only when choosing a route or a new firing position.
+        readonly GlobalPosition[] posts=new GlobalPosition[8];
+        int booked;
+        internal void Reserve(int seat,GlobalPosition p){
+            booked|=1<<seat;posts[seat]=p;
+        }
+        static float GapSq(V a,V b){a-=b;return a.x*a.x+a.z*a.z;}
+        static float PathGapSq(V from,V to,V spot){
+            V path=to-from;path.y=0;
+            float d=path.sqrMagnitude;
+            return d<.0001f?GapSq(from,spot):GapSq(from+path*Clamp01(V.Dot(spot-from,path)/d),spot);
+        }
+        internal bool Room(int seat,V from,V p,float spread=2.55f){
+            float min=spread*spread;
+            for(int i=0;i<soldiers.Length;i++){
+                if(i==seat)continue;
+                var other=soldiers[i];
+                if(other&&other.lost)continue;
+                if((booked&(1<<i))!=0){
+                    V post=posts[i].ToLocalPosition();
+                    if(GapSq(p,post)<min)return false;
+                    if(!other)continue;
+                    V at=other.transform.position;
+                    if(!other.holding){
+                        // A runner can still be dropping to a knee as the next
+                        // person leaves the line. Keep both routes clear.
+                        const float lane=1.65f*1.65f;
+                        if(PathGapSq(at,post,p)<lane||
+                           PathGapSq(from,p,post)+.001f<Min(lane,GapSq(from,post))||
+                           (GapSq(at,post)<1.5f*1.5f&&PathGapSq(from,p,at)+.001f<Min(lane,GapSq(from,at))))return false;
+                    }
+                }
+                if(!other||!other.holding)continue;
+                V next=other.stop.ToLocalPosition();
+                V here=other.transform.position;
+                if(GapSq(here,p)<min||other.moving&&GapSq(next,p)<min)return false;
+                // A drifted rope can start inside this margin. Allow the
+                // incoming soldier to move away, never closer or through it.
+                if(PathGapSq(from,p,here)+.001f<Min(1.65f*1.65f,GapSq(from,here)))return false;
+                if(other.moving&&PathGapSq(here,next,p)<min)return false;
             }
             return true;
         }
@@ -29,19 +65,43 @@ namespace AH16N {
         static readonly int[] checks={0,39,-52,85,-111,140,180};
         float draw,shock,scanOffset;
         int stepCount;
-        bool firstSet;
+        bool firstSet,onPost;
+        float postedAt;
         void TakePost(){
-            if(!unit||!person.Root)return;
+            if(onPost||!unit||!person.Root)return;
+            onPost=true;postedAt=Time.time;
             facing=guard;start=stop=end;
-            nextStep=Time.time+beat[seat];
+            nextStep=Time.time+Max(1.25f,beat[seat]);
             scanOffset=seat*1.71f;
             // Ammunition was restored from this passenger's seat on dismount.
-            nextLook=Time.time+.45f+Repeat(seat*.137f,.761f);
+            nextLook=Time.time+(AA?.20f+.04f*(seat%2):.14f+.035f*seat);
         }
         void OnLoss(){
+            FadeExposure();
             if(footMark)footMark.enabled=false;
             victim=null;
         }
+        // Native optical scans still decide who sees whom, including LOS,
+        // range, and scan cadence. Never seed the enemy HQ with a contact.
+        float exposure,nextSample,revealUntil;
+        void FadeExposure(){
+            if(exposure!=0&&unit)unit.ModifyVisibility(-exposure);
+            exposure=revealUntil=nextSample=0;
+        }
+        void Exposure(float now){
+            if(now<nextSample)return;
+            nextSample=now+.24f;
+            float extra=0;
+            if(!returning&&person.HasTube){
+                float settled=cleared?Smooth((now-detail.formedAt-.7f-.14f*seat)/3.2f):0;
+                if(rounds>0)extra=settled*460f+draw*160f;
+                if(now<revealUntil)extra=Max(extra,910f*Smooth((revealUntil-now)/3f));
+            }
+            if(extra==exposure)return;
+            unit.ModifyVisibility(extra-exposure);
+            exposure=extra;
+        }
+        void OnDisable()=>FadeExposure();
         static Q FlatHeading(V direction,Q fallback){
             direction.y=0;
             return direction.sqrMagnitude<.00001f?fallback:Q.LookRotation(direction,V.up);
@@ -57,7 +117,7 @@ namespace AH16N {
                     guard*new V(sign*(.307f+.122f*offset),0,(firstSet?.238f:.708f)+.204f*offset);
                 delta=Q.Euler(0,checks[j],0)*delta;
                 V pick=baseAt+delta;
-                if(V.Distance(pick,at)<.34f||!detail.Room(this,pick))continue;
+                if(V.Distance(pick,at)<.34f||!detail.Room(seat,at,pick))continue;
                 if(!Transport.FreeLanding(at,pick,out var dest)||!Transport.Stable(dest,heading))continue;
                 if(V.Distance(at,dest)>1.88f||Abs(dest.y-at.y)>.45f)continue;
                 chosen=dest;break;
@@ -82,13 +142,14 @@ namespace AH16N {
             if(detail==null)return;
             dt=Min(dt,.1f);
             float now=Time.time;
+            if(unit.IsServer)Exposure(now);
             if(abortAt>=0){Brace(dt);return;}
             if(returning){
                 victim=null;
                 if(!moving&&draw<.001f&&now>=waitAfterShot){Approach(dt);return;}
             }else if(unit.IsServer)Review(now);
             // Small staggered movements around the circle, never pursuit.
-            if(!returning&&!moving&&draw<.001f&&!victim&&now>=nextStep){
+            if(cleared&&!returning&&!moving&&draw<.001f&&!victim&&now>=nextStep){
                 var outwards=guard*Q.Euler(0,Sin(scanOffset+stepCount*2.25f)*14,0);
                 int occupied=0;
                 foreach(var member in detail.soldiers)if(member&&member!=this&&!member.lost&&member.moving)occupied++;
@@ -133,7 +194,7 @@ namespace AH16N {
             V center=ground+V.up*(lift*kneel)+size*(slope*hips);
             person.Place(center,slope,size);
             var move=new Rider.Move{idx=seat,now=now,reach=1,hang=1,release=1,run=pace,
-                kneel=kneel,patrol=Smooth((Time.time-detail.formedAt)/.78f),walk=steps,vertical=Q.Inverse(slope)*V.up,
+                kneel=kneel,patrol=Smooth((Time.time-postedAt)/.78f),walk=steps,vertical=Q.Inverse(slope)*V.up,
                 soleNormalL=ankleL,soleNormalR=ankleR,
                 offset=hips-V.up*Lerp(.706f,h0,kneel)};
             if(moving)SetFeet(ref move);

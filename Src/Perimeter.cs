@@ -8,6 +8,7 @@ namespace AH16N {
     // registered surface Unit with its own native collision, signature and damage.
     internal sealed partial class Perimeter {
         public readonly Sentry[] soldiers=new Sentry[8];
+        internal Transport carrier;
         public int placed,falling;
         public bool released;
         bool complete;
@@ -22,7 +23,7 @@ namespace AH16N {
             if(!complete||released||falling>0)return;
             foreach(var person in soldiers)
                 if(person&&!person.lost&&person.unit&&!person.unit.disabled&&!person.holding)return;
-            released=true;formedAt=Time.time;
+            released=true;carrier=null;formedAt=Time.time;
             foreach(var person in soldiers)if(person)person.AllowCapture();
         }
     }
@@ -131,7 +132,7 @@ namespace AH16N {
             if(embarked)return;
             if(!unit||unit.disabled){Lost();return;}
             if(person==null||!person.Root)return;
-            if(cleared&&holding){Guard(dt);return;}
+            if(holding&&onPost){Guard(dt);return;}
             age+=dt;
             float settle=.24f;
             float duration=Max(.34f,distance/2.63f+.24f);
@@ -183,7 +184,12 @@ namespace AH16N {
             person.Pose(move);
             person.Render();
             Footing(baseAt,rot,kneel,accel,seat);
-            if(justArrived)detail?.CheckFormation();
+            if(justArrived){
+                // Each launcher can cover the last arrivals from a fitted
+                // position. Capture and patrol still wait for the whole team.
+                if(detail!=null&&person.HasTube&&rounds>0)TakePost();
+                detail?.CheckFormation();
+            }
         }
         void LateUpdate()=>Advance(Time.deltaTime);
     }

@@ -22,6 +22,8 @@ namespace AH16N {
                 for(int i=0;i<mats.Length;i++){
                     if(!mats[i])continue;
                     string name=mats[i].name;
+                    if(!panelGlass&&name.StartsWith("AH16N_Acrylic",StringComparison.Ordinal))panelGlass=mats[i];
+                    if(!panelMetal&&name.StartsWith("AH16N_Steel",StringComparison.Ordinal))panelMetal=mats[i];
                     bool needle=tr.name.StartsWith("LB_Pointer",StringComparison.Ordinal)&&name.StartsWith("AH16N_DialHand",StringComparison.Ordinal);
                     bool dial=name.StartsWith("AH16N_DialPrint",StringComparison.Ordinal)||needle;
                     if(dial||name.StartsWith("AH16N_DeckInk",StringComparison.Ordinal))

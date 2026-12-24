@@ -84,6 +84,7 @@ namespace AH16N {
                     case "LB_MissionRack":case "LB_CyclicR":case "LB_CollectiveR":
                         Hide(tr);break;
                     case "LB_AnchorL":case "LB_AnchorR":
+                        Fittings.Coat(tr,true);
                         lines[tr.name.EndsWith("L",StringComparison.Ordinal)?0:1]=tr.Find("Line guide");
                         Include(tr);break;
                     case "LB_BenchL":case "LB_BenchR":case "LB_JumpSeat":Include(tr);break;
@@ -106,6 +107,7 @@ namespace AH16N {
                 observer=air.pilots[1];
                 if(observer)Hide(observer.transform);
             }
+            loadSample=false;seatLoad=V.zero;
             riders=new Rider[8];
             BenchCradle.Fit(a,2);BenchCradle.Fit(a,3);
             BeginRoster();
@@ -115,8 +117,10 @@ namespace AH16N {
             }
             LittleOwl.Log.LogInfo("Infantry Squad aboard. Ibis appearance "+riders[0].Uniform+", two lines "+(lines[0]&&lines[1]));
             enabled=true;
+            WatchPassengers();
         }
         internal void Unfit(){
+            ForgetPassengers();
             if(riders==null)return;
             BenchCradle.Remove(air,2);BenchCradle.Remove(air,3);
             Finish();EndRoster();group=null;RemoveCue();
@@ -129,10 +133,12 @@ namespace AH16N {
         }
         void LateUpdate(){
             if(!Active){Unfit();return;}
+            UpdateBench();
             SetContacts(true);
-            if(active){Cycle(Min(Time.deltaTime,.12f));DrawCue();return;}
+            if(active){ResetSupply();Cycle(Min(Time.deltaTime,.12f));DrawCue();return;}
             if(Time.time>=lockout)Status=Condition();
             Recall(Time.deltaTime);
+            ServiceSquad();
             WatchSky();
             DrawCue();
             for(int i=0;i<8;i++){

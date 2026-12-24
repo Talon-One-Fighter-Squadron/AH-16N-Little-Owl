@@ -17,7 +17,8 @@ namespace AH16N {
             internal Collider[] hulls;
             internal List<(Collider x,Collider y,Panel other)> overlaps;
             internal float releaseTime;
-            internal bool cleared,crumpled;
+            internal bool cleared;
+            internal Mesh[] undamaged;
             internal Matrix4x4 reference;
             internal string key;
             internal float energy;
@@ -208,6 +209,7 @@ namespace AH16N {
         }
         void Buckle(Panel panel){
             panel.folded=true;
+            if(panel.skid)runners[panel.side<0?0:1]?.Unseat();
             foreach(var skin in panel.skins){
                 if(!skin)continue;
                 var f=skin.GetComponent<MeshFilter>();
@@ -241,7 +243,7 @@ namespace AH16N {
             panel.stage=stage;
             if(panel.skins==null)return;
             if((panel.skid||panel.wing)&&!panel.folded&&panel.detached)Buckle(panel);
-            else if(!panel.skid&&!panel.wing&&!panel.crumpled&&(stage>=2||panel.detached))Crumple(panel);
+            else if(!panel.skid&&!panel.wing)Crumple(panel);
             float t=stage*.25f;
             foreach(var skin in panel.skins)if(skin){
                 if(!skin.name.StartsWith("LB_",StringComparison.Ordinal))continue;
@@ -272,6 +274,8 @@ namespace AH16N {
             Fracture(u*.94f);
             if(!a.IsServer||!a.LocalSim)return;
             // Route the pad load through the floor only when the gear faces the surface.
+            if(rate>=13f&&TryGetComponent<Transport>(out var cabinTeam))
+                cabinTeam.Crash(approach,rate);
             if(a.transform.up.y>.42f){
                 var n=a.transform.InverseTransformDirection(Vector3.up);
                 float y=Mathf.Clamp(-a.transform.forward.y*3,-.59f,1.07f);

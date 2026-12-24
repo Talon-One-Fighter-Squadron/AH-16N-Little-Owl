@@ -13,7 +13,7 @@ namespace AH16N {
 
         // Vacate the ends first. The two cabin seats use the freed port rear
         // and starboard front passages. Preserve fore/aft order at the posts.
-        static readonly float[] leaveAt={.04f,.82f,.384f,.212f,.94f,.525f,1.251f,1.336f};
+        static readonly float[] leaveAt={.04f,1.35f,.384f,.212f,1.49f,.525f,1.86f,1.95f};
         static V EdgeSeat(int i)=>i==6?Rider.Seat(3):i==7?new V(-1.09f,-.194f,-.145f):Rider.Seat(i);
 
         bool DryStep(int index,out V floor){

@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace AH16N {
     // Only the penetration ray still has the projectile direction. Pass it to
-    // the damage recipient without retaining any shared "current shot" state.
+    // the damage recipient for the directional armor calculation.
     internal static class AirframeArmor {
         sealed class Section {
             internal Transform frame;
@@ -58,6 +58,7 @@ namespace AH16N {
                     pierce+=Mathf.Min(pierce-plate,s.cabin?100f:160f)*(gain-1f);
                 }
             }
+            if(pierce>0f)pierce=GauStructures.PartHit(part,pierce);
             part.TakeDamage(pierce,blast,area,fire,impact,dealer);
         }
 

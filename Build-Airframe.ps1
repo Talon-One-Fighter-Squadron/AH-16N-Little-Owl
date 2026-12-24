@@ -15,4 +15,6 @@ if($LASTEXITCODE){throw 'Blender did not complete.'}
 # The supplied 4K maps give each side its own UV space.
 & python "$PSScriptRoot\Paint\atlas.py"
 if($LASTEXITCODE){throw 'Livery UV export failed. Check Python and NumPy.'}
+& python "$PSScriptRoot\Paint\wrap.py"
+if($LASTEXITCODE){throw 'Roof and fairing livery coverage export failed.'}
 Get-Item -LiteralPath "$PSScriptRoot\LittleOwl.blend","$PSScriptRoot\Baked\Aircraft.bin" |Select-Object Name,Length

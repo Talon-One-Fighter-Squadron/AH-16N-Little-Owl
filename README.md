@@ -6,15 +6,26 @@ A $15 million scout, transport and rescue helicopter for **Nuclear Option**. Cho
 
 [Public releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
 
-[Download v1.0.8.25](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.8.25/AH-16N-Little-Owl-v1.0.8.25.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
+[Download v1.0.8.42](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.8.42/AH-16N-Little-Owl-v1.0.8.42.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
 
 **Updating?** Close the game and move the old Little Owl folder outside BepInEx. Replace both files, including the blueprint with the 1.0.6 filename.
 
-## New in v1.0.8.25 · Armed transport, air defense and sea rescue
+## New in v1.0.8.42 · Low flight, guns and squad support
+
+The Little Owl no longer plays the spoken **“Pull up”** callout. Watch the visual terrain warnings during low passes. Other alerts and aircraft keep their usual audio.
+
+- **Handling** — In forward flight, a brief cyclic correction helps reduce the roll and pitch that follow a quick collective change. It fades as you move the stick or pedals and settles out when you hold collective steady.
+- **Engine heat** — The right display shows **HEAT**, the turbine’s infrared output as a percentage. It builds under load and takes longer to fade. Flare effectiveness varies with heat and the angle of the incoming missile.
+- **GAU-19** — Select the gun and a target, then bring the sight close to the lead cue. Brawler-style aim assist smooths small corrections. You can steer away at any time. Assistance fades inside 500 m and ends at 300 m. The Owl’s GAU-19 damage has also been rebalanced against vehicles and structures.
+- **Squad** — Gunners can cover the rest of the team as soon as they reach their posts. They prioritize threats firing at the squad and check clearance around teammates. The Stingers now use **IRM-S2** on the benches and on foot. The anti-tank gunners have new launcher models and a two-stage launch. Their missiles climb before diving on the target.
+- **Transport and rearming** — Exposed riders can take individual hits, and a crash can throw them from the benches. To rearm survivors, pick them up and park near a friendly munitions truck for about two seconds. The **SQUAD** message confirms how many rounds they received.
+- **Rescue and visuals** — The stowed basket sways and twists in flight. On the water it bobs as a pilot climbs in. The update also improves infantry movement, rotor wash over grass and water, and livery coverage around the rotor cowling and tail boom.
+
+## v1.0.8.25 · Armed transport, air defense and sea rescue
 
 You can now fly with **eight troops and two GAU-19s**. Choose **Infantry Squad** under **Cabin**, then fit a GAU-19 on either or both inboard stations. Each carries 400 rounds. Switch to **FLIGHT** and use **Fire Guns**. Select **SQUAD** and press **Fire** to deploy the team.
 
-- **Squad air defense** — Two rear gunners carry FIM-92 Stingers. They fire the game's **IRM-S1** both aboard and on foot. In flight, each covers their own side out to 2 nautical miles and waits for a clear shot. Brief lock calls share a cooldown. The pair continues to cover the squad on the ground. Two other soldiers carry AT-145s for vehicles. Each launcher has two rounds.
+- **Squad air defense** — Two rear gunners carry FIM-92 Stingers. In flight, each covers their own side out to 2 nautical miles and waits for a clear shot. Brief lock calls share a cooldown. The pair continues to cover the squad on the ground. Two other soldiers carry AT-145s for vehicles. Each launcher has two rounds.
 - **Sea rescue** — Swimmers now follow the basket through small changes in your hover and can take hold as they reach the rim. Keep the basket afloat and the pilot inside the pickup circle. **Pilot secured** means the winch is lifting. Hold your hover until **Pilot rescued** confirms credit.
 - **Basket movement** — The stowed basket swings gently as you bank and brake, then settles as you level out.
 - **Armor** — Revised protection against small arms and fire from below. The Owl still takes less punishment than the Chicane in the firing tests.
@@ -95,7 +106,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract **AH-16N-Little-Owl-v1.0.8.25.zip** into the game folder and merge the `BepInEx` folders.
+4. With the game closed, extract **AH-16N-Little-Owl-v1.0.8.42.zip** into the game folder and merge the `BepInEx` folders.
 
 Keep the two aircraft files together.
 

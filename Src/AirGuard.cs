@@ -32,11 +32,12 @@ namespace AH16N {
         }
     }
     internal static class AirWatch {
-        internal const string MissileName="IRM-S1";
-        const string MissileKey="SAM_IR1";
-        // Keep the native IRM-S1 collider just clear of the tube at spawn.
-        const float SpawnOffset=.91f;
-        internal const string Description="Fit up to two pilot-fired GAU-19s inboard. Select SQUAD and press Fire while parked to dismount, or hover within 24 m of firm ground to fast-rope. Land near survivors to recover them. Two AT and two FIM-92 gunners carry two rounds each. Each rear gunner covers their side out to 2 nm in flight and provides air defense on the ground.";
+        internal const string MissileName="IRM-S2";
+        const string MissileKey="AAM3";
+        // Match the S2's original physics origin. ShoulderRound handles the
+        // short visible round and exhaust independently of the collider.
+        internal const float SpawnOffset=1.25f;
+        internal const string Description="Fit up to two pilot-fired GAU-19s inboard. Select SQUAD and press Fire while parked to dismount, or hover within 24 m of firm ground to fast-rope. Land near survivors to recover them. Two AT and two FIM-92 gunners carry two rounds each. Park near a friendly munitions truck to rearm gunners aboard. AA gunners engage aircraft out to 2 nm from their own side in flight or from formation on the ground.";
         static MissileDefinition round;
         internal static MissileDefinition Round(){
             if(!round&&Encyclopedia.Lookup.TryGetValue(MissileKey,out var item))round=item as MissileDefinition;
@@ -94,7 +95,7 @@ namespace AH16N {
             }
             float now=Time.time;
             if(now<scanAfter)return;
-            scanAfter=now+.24f;
+            scanAfter=now+.16f;
             bool port=Ready(left,now),starboard=Ready(right,now);
             if(!port)DropTrack(left);
             if(!starboard)DropTrack(right);
@@ -155,7 +156,14 @@ namespace AH16N {
                 p.airSettle=0;return true;
             }
             p.airSettle+=dt;
-            if(p.airSettle<.28f||p.call.Waiting(target,now))return true;
+            if(p.airSettle<.14f||p.call.Waiting(target,now))return true;
+            // The bench only exposes the short gap from the cap to the cabin.
+            // Recheck after the voice cue as well as before announcing a lock.
+            V cap=person.TubeRear,back=ray*-.55f;
+            foreach(var mate in riders){
+                if(mate==null||mate==person||!mate.InRearPath(cap,back,.075f))continue;
+                p.airSettle=0;return true;
+            }
             if(!Ready(p,now)||!AirWatch.SafeLock(person,air,target)){
                 DropTrack(p);p.reloadAt=now+.95f;return true;
             }

@@ -35,6 +35,7 @@ namespace AH16N {
         internal bool InBasket {get;private set;}
         internal bool EnteredCabin {get;private set;}
         readonly float side;
+        internal float BoardingSide=>side;
         readonly PilotDismounted.PilotState oldPose;
         readonly Transform hip,chest,neck;
         readonly Transform[] bones;
@@ -260,12 +261,9 @@ namespace AH16N {
                 V hold=Edge(box.position,box.rotation,side)+gripOffset*(1-Ease(u,0,catchEnd))
                      +momentum*(progress*(1-progress)*(1-progress));
                 hold.y=here.y+Clamp(box.position.y+gripDepth-here.y,-.15f,.15f);
-                // The swimmer is interpolated a fraction of a physics tick
-                // behind the rail. Continue that motion through the handoff
-                // instead of holding the last pose for one rendered frame.
+                // The rail and swimmer now use the same interpolated tick.
+                // Carry the incoming stroke through the handoff only once.
                 float elapsed=u*SeatTime;
-                float lag=Clamp(Time.fixedDeltaTime-(Time.time-Time.fixedTime),0,Time.fixedDeltaTime);
-                hold-=railVelocity*(lag*(1-Ease(elapsed,0,.16f)));
                 here=V.Lerp(here+walkingVelocity*Min(elapsed,.10f),hold,Ease(elapsed,0,.10f));
                 // A turn can still have momentum on first contact. Bring
                 // the chest square to the rail with the incoming yaw rate.
@@ -289,7 +287,17 @@ namespace AH16N {
             if(Water&&u>0)catchRail=Lerp(catchRail,1,Ease(u,0,.09f));
             float pull=Ease(cycle,.12f,.445f)*(1-Ease(cycle,.445f,.8f));
             float stand=Ease(u,.082f,.36f),enter=Ease(u,.284f,.83f),seated=Ease(u,.343f,.591f);
-            float lean=Ease(u,.018f,.19f)*(1-Ease(u,.198f,.368f));
+            // Keep the hips above the float until they have passed inside it.
+            // Settle onto the floor before the shoulders finish the turn.
+            float settleSeat=0;
+            if(Water&&u>0&&u<1){
+                enter=Ease(u,.262f,.695f);
+                seated=Ease(u,.415f,.59f);
+                settleSeat=Ease(u,.545f,.628f)*(1-Ease(u,.628f,.755f));
+            }
+            // As the near float submerges, the top rail rolls toward the
+            // swimmer. End the forward reach during the pull, before head height.
+            float lean=Ease(u,.018f,.19f)*(1-Ease(u,.198f,Water?.316f:.368f));
             float turn=Ease(exit,.025f,.284f),stepIn=Ease(exit,0,.064f);
             float brace=Ease(exit,.077f,.33f)*(1-Ease(exit,.765f,1));
             float crouch=Ease(exit,.316f,.546f)*(1-Ease(exit,.835f,1));
@@ -301,9 +309,9 @@ namespace AH16N {
             float rise=Water?Lerp(-.348f+.014f*Sin(phase),-.21f+.024f*pull,stroke):.865f+.036f*gait*Cos(phase*2);
             V approach=here+V.up*rise;
             V seat=box.TransformPoint(new V(0,.184f,-.205f));
-            V railSide=box.TransformPoint(new V(.446f*side,.434f,-.058f));
+            V railSide=box.TransformPoint(new V((Water?.399f:.446f)*side,Water?.454f:.434f,-.058f));
             V hips=V.Lerp(V.Lerp(approach,railSide,stand),seat,enter);
-            hips.y=Lerp(Lerp(approach.y,railSide.y,stand),seat.y,seated)+.017f*climb;
+            hips.y=Lerp(Lerp(approach.y,railSide.y,stand),seat.y,seated)+.017f*climb-.013f*settleSeat;
             var craft=aircraft.transform;
             V pos=V.Lerp(hips,craft.TransformPoint(Path(weightShift,exit)),stepIn);
             pos=V.Lerp(here+fromHip,pos,blend);
@@ -311,17 +319,23 @@ namespace AH16N {
             home=Q.Slerp(home,craft.rotation*Q.Euler(0,-90,0),turn);
             // Send the legs through the low side first. Lean away from the
             // fixed spreader until the helmet is beneath the crossbar.
-            float tuck=Ease(u,.18f,.35f)*(1-Ease(u,.46f,.604f));
+            float tuck=Ease(u,Water?.153f:.18f,Water?.304f:.35f)*(1-Ease(u,.46f,.604f));
             float pitch=Lerp(Water?16+stroke*(55-9*pull):7,6,seated)+lean*12-tuck*(Water?20:11)+brace*23+crouch*6;
+            pitch+=5.4f*settleSeat;
             float breathing=.95f*Sin(Time.time*2.78f)*seated;
             float roll=Water?1.55f*Sin(phase)*stroke:3*Sin(phase)*gait;
             Q hipQ=home*Q.Euler(pitch,(1-stand)*gait*Sin(phase)*(Water?1.5f:4),roll*(1-seated)+brace*4*Sin(PI*4*exit));
+            // Sweep the hips in first while the shoulders stay on the
+            // boarding side. Straighten only once the helmet clears the bar.
+            float duck=Water?Ease(u,.308f,.479f)*(1-Ease(u,.545f,.745f)):0;
+            if(duck>0)hipQ=Q.AngleAxis(-side*17f*duck,box.forward)*hipQ;
             p.transform.SetPositionAndRotation(pos,home);
             RestoreBones();
             hip.SetPositionAndRotation(pos,Q.Slerp(fromRotation,hipQ,blend));
             chest.localRotation=Q.Slerp(chest.localRotation,Q.Euler(5+lean*8+brace*11+crouch*7-14*stroke+breathing,
                 Sin(phase)*gait*(Water?2:6)*(1-stand)-12*Sin(turn*PI),-stroke*2*Cos(phase)),blend);
-            neck.localRotation=Q.Slerp(neck.localRotation,Q.Euler(-7-39*stroke-lean*3-brace*15+7*pull*stroke,-19*Sin(PI*turn)+brace*6,0),blend);
+            neck.localRotation=Q.Slerp(neck.localRotation,Q.Euler(-7-39*stroke-lean*3-brace*15+7*pull*stroke+
+                (Water?8*tuck+3*settleSeat+6*duck:0),-19*Sin(PI*turn)+brace*6,0),blend);
             float swimming=Water?1-Ease(u,.075f,.315f):0;
             float trailingBoot=Water?1-Ease(u,.38f,.49f):0;
             float stepStart=Water?.049f:.097f,stepEnd=Water?.355f:.315f;
