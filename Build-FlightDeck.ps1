@@ -20,7 +20,7 @@ $refs=Get-ChildItem $managed -File -Filter '*.dll'|Where-Object {$_.BaseName -ma
 $dll=Join-Path $Destination 'LittleOwl.dll'
 # Unity render passes capture the caller's source file, even in release builds.
 # Give every checkout the same virtual path and keep local usernames private.
-$options=@('-nologo','-noconfig','-nostdlib+','-optimize+','-target:library','-langversion:latest','-deterministic+',"-pathmap:$PSScriptRoot=/_/LittleOwl","-out:$dll")
+$options=@('-nologo','-nostdlib+','-optimize+','-target:library','-langversion:latest','-deterministic+',"-pathmap:$PSScriptRoot=/_/LittleOwl","-out:$dll")
 foreach($file in $refs){$options+="-r:$($file.FullName)"}
 foreach($file in 'BepInEx','0Harmony','MonoMod.Utils'){$options+="-r:$core\$file.dll"}
 foreach($file in 'Core.Runtime','Universal.Runtime','Core.Runtime.Shared'){$options+="-r:$managed\Unity.RenderPipelines.$file.dll"}
@@ -38,6 +38,15 @@ foreach($side in 'Port','Starboard'){
     if(!(Test-Path -LiteralPath $voice -PathType Leaf)){throw "Missing crew audio $name"}
     $options+="-resource:$voice,$name"
 }
-& $dotnet $compiler.FullName @options
-if($LASTEXITCODE){throw 'The flight-deck build failed.'}
+# The full reference and source paths can exceed the Windows command line limit.
+# Keep -noconfig on the command line because Roslyn ignores it inside a response file.
+$response=[System.IO.Path]::GetTempFileName()
+try {
+    $lines=[string[]]($options | ForEach-Object { '"' + $_ + '"' })
+    [System.IO.File]::WriteAllLines($response,$lines,[System.Text.UTF8Encoding]::new($false))
+    & $dotnet $compiler.FullName -noconfig "@$response"
+    if($LASTEXITCODE){throw 'The flight-deck build failed.'}
+} finally {
+    Remove-Item -LiteralPath $response -ErrorAction SilentlyContinue
+}
 Get-FileHash -LiteralPath $dll -Algorithm SHA256
