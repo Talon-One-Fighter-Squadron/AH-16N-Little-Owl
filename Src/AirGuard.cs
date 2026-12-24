@@ -32,10 +32,14 @@ namespace AH16N {
         }
     }
     internal static class AirWatch {
+        internal const string MissileName="IRM-S1";
+        const string MissileKey="SAM_IR1";
+        // Keep the native IRM-S1 collider just clear of the tube at spawn.
+        const float SpawnOffset=.91f;
         internal const string Description="Fit up to two pilot-fired GAU-19s inboard. Select SQUAD and press Fire while parked to dismount, or hover within 24 m of firm ground to fast-rope. Land near survivors to recover them. Two AT and two FIM-92 gunners carry two rounds each. Each rear gunner covers their side out to 2 nm in flight and provides air defense on the ground.";
         static MissileDefinition round;
         internal static MissileDefinition Round(){
-            if(!round&&Encyclopedia.Lookup.TryGetValue("AAM3",out var item))round=item as MissileDefinition;
+            if(!round&&Encyclopedia.Lookup.TryGetValue(MissileKey,out var item))round=item as MissileDefinition;
             return round;
         }
         internal static V Centre(Unit u)=>u.rb?u.rb.worldCenterOfMass:u.transform.position;
@@ -59,9 +63,7 @@ namespace AH16N {
         internal static Missile Fire(Rider person,Unit owner,Unit contact,V velocity){
             var look=person.TubeLook;
             V muzzle=person.TubeEnd,ray=look*V.forward;
-            // The S2's origin is at its center. Set its tail at the animated
-            // tube mouth. All flight, countermeasures and damage stay native.
-            var shot=Spawner.i.SpawnMissile(Round(),muzzle+ray*1.25f,look,velocity+ray*32f,contact,owner);
+            var shot=Spawner.i.SpawnMissile(Round(),muzzle+ray*SpawnOffset,look,velocity+ray*32f,contact,owner);
             if(shot)ShoulderRound.Show(shot,muzzle,velocity);
             return shot;
         }
@@ -163,7 +165,7 @@ namespace AH16N {
             if(!shot){p.reloadAt=now+.95f;return true;}
             p.lastVictim=target;p.inFlight=shot;p.rounds--;p.airShock=1;
             p.airHeld=now+.46f;p.reloadAt=now+8;
-            LittleOwl.Log.LogInfo("FIM-92 seat "+p.seat+" IRM-S2 #"+shot.persistentID.Id+
+            LittleOwl.Log.LogInfo("FIM-92 seat "+p.seat+" "+AirWatch.MissileName+" #"+shot.persistentID.Id+
                 " to "+target.definition.jsonKey+" #"+target.persistentID.Id+", remaining "+p.rounds);
             return true;
         }

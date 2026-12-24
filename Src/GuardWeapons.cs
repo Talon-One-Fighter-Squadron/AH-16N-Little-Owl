@@ -159,7 +159,7 @@ namespace AH16N {
             inFlight=missile;lastVictim=victim;victim=null;
             rounds--;shock=1;settled=0;
             waitAfterShot=now+.53f;reloadAt=now+8f;nextStep=now+2.82f;
-            LittleOwl.Log.LogInfo("Team "+unit.persistentID.Id+(AA?" FIM-92 IRM-S2 #":" AT-145 #")+missile.persistentID.Id+
+            LittleOwl.Log.LogInfo("Team "+unit.persistentID.Id+(AA?" FIM-92 "+AirWatch.MissileName+" #":" AT-145 #")+missile.persistentID.Id+
                 " to "+lastVictim.definition.jsonKey+" #"+lastVictim.persistentID.Id+" at "+
                 V.Distance(origin,lastVictim.transform.position).ToString("F0")+" m, remaining "+rounds);
         }

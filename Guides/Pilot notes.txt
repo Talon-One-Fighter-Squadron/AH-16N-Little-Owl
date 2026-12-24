@@ -1,7 +1,7 @@
 AH-16N LITTLE OWL
 Pilot notes for Nuclear Option 0.35
 
-v1.0.8.24
+v1.0.8.25
 
 APKWS
 Choose APKWS x10 (laser) on the main pylons. Each pod holds ten rockets.
@@ -201,6 +201,7 @@ both. Each has 400 rounds. Check takeoff mass before adding fuel.
 Switch to FLIGHT and use Fire Guns to fire while SQUAD is selected.
 
 The two rear gunners carry FIM-92 Stingers with two rounds each.
+Their launchers use the game's IRM-S1 both aboard and on foot.
 In flight each watches their own side for tracked hostile aircraft
 within 2 nautical miles. They need a clear path past the rotor and
 airframe. They fire automatically. Lock calls have a shared cooldown

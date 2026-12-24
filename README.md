@@ -6,15 +6,15 @@ A $15 million scout, transport and rescue helicopter for **Nuclear Option**. Cho
 
 [Public releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
 
-[Download v1.0.8.24](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.8.24/AH-16N-Little-Owl-v1.0.8.24.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
+[Download v1.0.8.25](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.8.25/AH-16N-Little-Owl-v1.0.8.25.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
 
 **Updating?** Close the game and move the old Little Owl folder outside BepInEx. Replace both files, including the blueprint with the 1.0.6 filename.
 
-## New in v1.0.8.24 · Armed transport, air defense and sea rescue
+## New in v1.0.8.25 · Armed transport, air defense and sea rescue
 
 You can now fly with **eight troops and two GAU-19s**. Choose **Infantry Squad** under **Cabin**, then fit a GAU-19 on either or both inboard stations. Each carries 400 rounds. Switch to **FLIGHT** and use **Fire Guns**. Select **SQUAD** and press **Fire** to deploy the team.
 
-- **Squad air defense** — Two rear gunners carry FIM-92 Stingers. In flight, each covers their own side out to 2 nautical miles and waits for a clear shot. Brief lock calls share a cooldown. The pair continues to cover the squad on the ground. Two other soldiers carry AT-145s for vehicles. Each launcher has two rounds.
+- **Squad air defense** — Two rear gunners carry FIM-92 Stingers. They fire the game's **IRM-S1** both aboard and on foot. In flight, each covers their own side out to 2 nautical miles and waits for a clear shot. Brief lock calls share a cooldown. The pair continues to cover the squad on the ground. Two other soldiers carry AT-145s for vehicles. Each launcher has two rounds.
 - **Sea rescue** — Swimmers now follow the basket through small changes in your hover and can take hold as they reach the rim. Keep the basket afloat and the pilot inside the pickup circle. **Pilot secured** means the winch is lifting. Hold your hover until **Pilot rescued** confirms credit.
 - **Basket movement** — The stowed basket swings gently as you bank and brake, then settles as you level out.
 - **Armor** — Revised protection against small arms and fire from below. The Owl still takes less punishment than the Chicane in the firing tests.
@@ -95,7 +95,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract **AH-16N-Little-Owl-v1.0.8.24.zip** into the game folder and merge the `BepInEx` folders.
+4. With the game closed, extract **AH-16N-Little-Owl-v1.0.8.25.zip** into the game folder and merge the `BepInEx` folders.
 
 Keep the two aircraft files together.
 
