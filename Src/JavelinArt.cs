@@ -52,7 +52,9 @@ namespace AH16N {
                 r.allowOcclusionWhenDynamic=false;
                 return new LOD(height,mesh==far?new Renderer[]{r}:new Renderer[]{r,cover});
             }
-            group.SetLODs(new[]{Level(left?reflected:full,.084f),Level(mid,.021f),Level(far,.0025f)});
+            // Keep the live objective cover in both usable sight tiers.
+            // LODGroup accounts for camera zoom as well as quality bias.
+            group.SetLODs(new[]{Level(left?reflected:full,.145f),Level(mid,.042f),Level(far,.0025f)});
             group.RecalculateBounds();
             return root.transform;
         }
@@ -101,16 +103,17 @@ namespace AH16N {
         }
         const int W=1024,H=512;
         enum P { Shell,Green,Channel,Edge,Rubber,Grip,Graphite,Black,Steel,Alloy,Tape,Ochre,Glass,Coating,Cavity,Slate }
-        static Texture2D Sheet(Color32[] pixels,bool linear){
-            var t=new Texture2D(W,H,TextureFormat.RGBA32,true,linear){
+        static Texture2D Sheet(bool linear){
+            return new Texture2D(W,H,TextureFormat.RGBA32,true,linear){
                 name=linear?"Owl AT finish":"Owl AT paint",
                 hideFlags=HideFlags.HideAndDontSave,filterMode=FilterMode.Trilinear,
                 wrapMode=TextureWrapMode.Clamp,anisoLevel=4
             };
-            t.SetPixels32(pixels);t.Apply(true,true);return t;
         }
         static void Paint(){
-            var col=new Color32[W*H];var pbr=new Color32[W*H];
+            // Borrow the texture's mip-zero storage only until Apply.
+            albedo=Sheet(false);mask=Sheet(true);
+            var col=albedo.GetPixelData<Color32>(0);var pbr=mask.GetPixelData<Color32>(0);
             int[] rgb={0x364639,0x374435,0x25342b,0x556354,0x252424,0x323132,0x303233,0x1b1d1e,
                        0x474c56,0x818588,0x686969,0xcca839,0x162935,0x51112e,0x090c10,0x50504d};
             byte[] alloy={8,12,17,27,0,0,44,21,92,118,8,3,217,157,3,0};
@@ -185,7 +188,7 @@ namespace AH16N {
                     }
                 }
             }
-            albedo=Sheet(col,false);mask=Sheet(pbr,true);
+            albedo.Apply(true,true);mask.Apply(true,true);
         }
         sealed class Shape {
             readonly List<V> points,normals;
@@ -197,9 +200,10 @@ namespace AH16N {
             bool simple=>level==0;
             internal Shape(int lod){
                 level=lod;sides=near?32:simple?8:16;
-                int size=near?12000:simple?650:2400;
+                // Capacity counts vertices, including UV/normal splits.
+                int size=near?14400:simple?576:lod==3?464:3456;
                 points=new List<V>(size);normals=new List<V>(size);uv=new List<UV>(size);
-                faces=new List<int>(size*3);
+                faces=new List<int>(size*9/4);
                 if(lod==3)Cover();else { Tube();Optics();Controls(); }
             }
             void Point(V p,V n,P k,float u,float v){
@@ -240,7 +244,7 @@ namespace AH16N {
                 V c=new V(cx,cy,cz);
                 float w=.5f*width,h=.5f*height,l=.5f*length;
                 var rot=tilt==0?Q.identity:Q.AngleAxis(tilt,V.right);
-                float r=simple?0:Min(bevel,.86f*Min(w,h));
+                float r=simple||(level==1&&bevel<.006f)?0:Min(bevel,.86f*Min(w,h));
                 int corners=r>0?8:4;
                 V Rim(int j){
                     if(corners==4)return new V((j==0||j==3)?-w:w,j<2?-h:h,0);
@@ -341,6 +345,15 @@ namespace AH16N {
                 }
                 Strip(P.Shell,-.46f,.084f,-.351f,.084f);
                 Strip(P.Ochre,-.351f,.084f,-.307f,.084f);
+                if(simple){
+                    // Preserve the coloured band, open bore and bright lip.
+                    Strip(P.Shell,-.307f,.084f,.58f,.081f);
+                    Strip(P.Alloy,.58f,.081f,Muzzle,.0795f);
+                    Strip(P.Alloy,Muzzle,.0795f,Muzzle,.072f);
+                    Strip(P.Cavity,Muzzle,.072f,Rear,.072f);
+                    Block(P.Graphite,0,-.091f,.003f,.103f,.038f,.289f);
+                    return;
+                }
                 Strip(P.Shell,-.307f,.084f,.493f,.081f);
                 Strip(P.Shell,.493f,.081f,.577f,.080f);
                 Strip(P.Channel,.577f,.080f,.580f,.081f);
@@ -348,7 +361,7 @@ namespace AH16N {
                 Strip(P.Alloy,.592f,.081f,Muzzle,.0795f);
                 Strip(P.Alloy,Muzzle,.0795f,Muzzle,.073f);
                 Strip(P.Steel,Muzzle,.073f,Muzzle-.005f,.072f);
-                if(!simple)for(int j=0;j<3;j++){
+                for(int j=0;j<3;j++){
                     int start=points.Count;
                     Block(P.Alloy,0,.083f,.586f,.049f,.015f,.016f,.003f);
                     if(near){
@@ -362,7 +375,6 @@ namespace AH16N {
                 Strip(P.Cavity,Muzzle-.005f,.072f,Rear,.072f);
                 Block(P.Graphite,0,-.087f,.003f,.103f,.028f,.289f,.014f);
                 Block(P.Rubber,0,-.101f,.003f,.099f,.019f,.277f,.008f);
-                if(simple)return;
                 Band(-.448f,.088f,.016f,P.Channel);
                 Band(-.071f,.087f,.015f,P.Green);
                 Band(.105f,.088f,.016f,P.Channel);
@@ -430,7 +442,7 @@ namespace AH16N {
                 Block(P.Rubber,0,.136f,.007f,.020f,.015f,.016f,.004f);
             }
             void Window(float x,float y,float z,float radius,bool primary,bool red=false){
-                int n=near?(primary?32:16):simple?8:12;
+                int n=near?(primary?32:16):12;
                 void Lip(P p,float a,float r,float b,float s)=>Strip(p,z+a*radius,r*radius,z+b*radius,s*radius,x,y,n);
                 Lip(P.Black,-.67f,.89f,-.26f,1);
                 Lip(P.Graphite,-.26f,1,-.05f,1);
@@ -467,6 +479,19 @@ namespace AH16N {
             void Optics(){
                 // The asymmetric casting wraps below the tube, with the
                 // large objective midway between the tube and the operator.
+                if(simple){
+                    // At ~22 px (1080p), keep the outline and lens glint.
+                    Block(P.Black,-.110f,-.133f,.317f,.323f,.102f,.175f);
+                    Block(P.Graphite,-.166f,-.092f,.326f,.169f,.161f,.168f);
+                    Block(P.Slate,-.261f,-.075f,.316f,.118f,.172f,.199f);
+                    Block(P.Slate,.021f,-.141f,.343f,.091f,.105f,.146f);
+                    Block(P.Graphite,-.113f,-.225f,.315f,.156f,.101f,.161f);
+                    Strip(P.Black,.386f,.068f,Cz,.062f,Cx,Cy);
+                    Strip(P.Glass,Cz,.062f,Cz+.003f,0,Cx,Cy);
+                    Strip(P.Black,Eyepiece.z,.041f,.246f,.044f,Eyepiece.x,Eyepiece.y,6);
+                    Strip(P.Glass,Eyepiece.z,0,Eyepiece.z,.041f,Eyepiece.x,Eyepiece.y,6);
+                    return;
+                }
                 Block(P.Black,-.110f,-.133f,.317f,.323f,.102f,.175f,.012f);
                 Block(P.Graphite,-.166f,-.092f,.326f,.169f,.161f,.168f,.013f);
                 Block(P.Rubber,-.240f,-.106f,.312f,.139f,.132f,.151f,.015f);
@@ -479,16 +504,14 @@ namespace AH16N {
                 Block(P.Slate,-.110f,-.259f,.345f,.156f,.034f,.106f,.014f);
                 Strip(P.Black,.386f,.068f,.454f,.060f,Cx,Cy,near?28:12);
                 Window(Cx,Cy,Cz,Cr,true);
-                if(!simple){
-                    Block(P.Black,-.134f,-.068f,.404f,.103f,.064f,.035f,.008f);
-                    Window(-.168f,-.058f,.438f,.024f,false,true);
-                    Block(P.Black,-.211f,-.050f,.369f,.075f,.088f,.097f,.016f);
-                    Block(P.Graphite,-.211f,-.050f,.416f,.045f,.059f,.006f,.004f);
-                    Block(P.Steel,-.196f,-.140f,.422f,.043f,.085f,.030f,.007f);
-                    Block(P.Black,Cx,Cy-Cr,.467f,.031f,.024f,.055f,.005f);
-                }
+                Block(P.Black,-.134f,-.068f,.404f,.103f,.064f,.035f,.008f);
+                Window(-.168f,-.058f,.438f,.024f,false,true);
+                Block(P.Black,-.211f,-.050f,.369f,.075f,.088f,.097f,.016f);
+                Block(P.Graphite,-.211f,-.050f,.416f,.045f,.059f,.006f,.004f);
+                Block(P.Steel,-.196f,-.140f,.422f,.043f,.085f,.030f,.007f);
+                Block(P.Black,Cx,Cy-Cr,.467f,.031f,.024f,.055f,.005f);
                 float x=Eyepiece.x,y=Eyepiece.y;
-                int n=near?20:simple?6:12;
+                int n=near?20:12;
                 void Eye(P p,float a,float ra,float b,float rb)=>Strip(p,a,ra,b,rb,x,y,n);
                 Eye(P.Rubber,Eyepiece.z,.028f,Eyepiece.z,.041f);
                 Eye(P.Grip,.125f,.041f,.132f,.043f);
@@ -498,7 +521,20 @@ namespace AH16N {
                 Eye(P.Graphite,.194f,.039f,.246f,.044f);
                 Eye(P.Cavity,.154f,.023f,Eyepiece.z,.028f);
                 Eye(P.Glass,.151f,0,.154f,.023f);
-                if(!near)return;
+                if(!near){
+                    // Keep the two hanging sockets and upper latch in profile.
+                    foreach(float xx in new[]{-.256f,-.281f}){
+                        float yy=xx<-.27f?-.224f:-.194f;
+                        Block(P.Grip,xx,yy+.038f,.400f,.006f,.070f,.005f);
+                        Block(P.Graphite,xx,yy,.400f,.018f,.032f,.007f);
+                    }
+                    Block(P.Graphite,-.179f,.010f,.386f,.091f,.022f,.043f);
+                    Block(P.Black,-.178f,.028f,.384f,.064f,.017f,.032f);
+                    Block(P.Steel,-.268f,-.055f,.406f,.063f,.068f,.028f);
+                    Strip(P.Glass,.420f,.018f,.429f,0,-.267f,-.055f,8);
+                    Block(P.Steel,-.239f,-.177f,.393f,.020f,.038f,.015f);
+                    return;
+                }
                 Eye(P.Rubber,.146f,.034f,.149f,.038f);
                 Eye(P.Grip,.149f,.038f,.152f,.034f);
                 Eye(P.Black,.165f,.029f,.167f,.034f);
@@ -583,7 +619,10 @@ namespace AH16N {
                     Block(P.Graphite,x,y+.038f,z+.006f,.046f,.031f,.057f,.008f,-6);
                     Block(P.Steel,x,y-.058f,z+.006f,.045f,.006f,.048f,.002f,-6);
                     Block(P.Black,x,y+.027f,z+.028f,.020f,.028f,.012f,.003f,-12);
-                    if(!near)continue;
+                    if(!near){
+                        Block(P.Rubber,x,y+.075f,z-.047f,.046f,.029f,.026f);
+                        continue;
+                    }
                     Block(P.Rubber,x,y+.075f,z-.042f,.046f,.029f,.017f,.006f);
                     Block(P.Graphite,x,y+.076f,z-.051f,.030f,.022f,.005f,.005f);
                     Block(P.Grip,x,y+.066f,z-.015f,.037f,.011f,.025f,.003f);

@@ -75,9 +75,9 @@ public static partial class LB {
         im.isReadable=false;
         im.textureType=(name=="Surface"||name=="Etch")?TextureImporterType.NormalMap:TextureImporterType.Default;
         im.npotScale=TextureImporterNPOTScale.None;
-        im.textureCompression=(name=="Legend"||name=="Dials")?TextureImporterCompression.Uncompressed:TextureImporterCompression.CompressedHQ;
+        im.textureCompression=name=="Dials"?TextureImporterCompression.Uncompressed:TextureImporterCompression.CompressedHQ;
         im.alphaIsTransparency=name=="Legend";
-        im.maxTextureSize=paint?4096:2048;im.mipmapEnabled=true;
+        im.maxTextureSize=paint&&name!="Wear"&&name!="Etch"?4096:2048;im.mipmapEnabled=true;
         im.anisoLevel=(paint||name=="Legend"||name=="Dials")?12:8;im.filterMode=FilterMode.Trilinear;
         im.mipmapFilter=TextureImporterMipFilter.BoxFilter;
         im.mipMapBias=name=="Dials"?-.38f:paint?.10f:0f;
@@ -168,6 +168,10 @@ public static partial class LB {
         paint.SetTexture("_BaseMap",Put(strip,"Rotor","Rotor paint"));mats["Blade"]=Put(paint,"Rotor","Rotor lacquer","mat");
     }
     const float shoeExtension=.030f;
+    // Only the static airframe shares a reduced set of indices between LODs.
+    // Keep rigged, animated and collision meshes in their authored vertex order.
+    static readonly HashSet<string> frameLevels=new HashSet<string>(
+        "Keel BowL BowR Cabin PostL PostR CoverL CoverR Nose Cowl Mast Engine Boom Saddle Fin TailDrive Gimbal OpticalBall MissionRack Radome".Split(' '));
     // Keep the wear strips, saddles and rail hull rigid. Only the legs
     // between the fixed belly sockets and their saddles change length.
     static void FitRunner(string id,Art art,V[] verts,V[] normals){
@@ -206,8 +210,9 @@ public static partial class LB {
                 string id=Str(r);var art=new Art{pivot=Point(r)};
                 int nv=r.ReadInt32();var verts=new V[nv];var normals=new V[nv];var uv=new Vector2[nv];
                 for(int j=0;j<nv;j++){verts[j]=Point(r);normals[j]=Point(r);uv[j]=new Vector2(r.ReadSingle(),r.ReadSingle());}
-                FitRunner(id,art,verts,normals);
-                bool rotor=id.StartsWith("Segment")||id=="TailRotor";
+                var original=id.StartsWith("Sky_")?id.Substring(4):id;
+                FitRunner(original,art,verts,normals);
+                bool rotor=original.StartsWith("Segment")||original=="TailRotor";
                 bool separate=id.StartsWith("Sweep")||id=="TailSweep"||rotor||id.Contains("Light")||id.StartsWith("Cargo")||id.StartsWith("Hanger")||id=="Tactical"||id=="PFD"||id=="PowerPage"||id=="RadioLED"||id=="HoverPage"||id.StartsWith("Pointer")||id.StartsWith("Pedal")||id.StartsWith("Cyclic")||id.StartsWith("Collective");
                 for(int d=0;d<2;d++) {
                     int ns=r.ReadInt32();
@@ -220,6 +225,10 @@ public static partial class LB {
                         }
                         triangles.Add(ids);mm.Add(mats[mat]);
                     }
+                    // Keep the cloth but omit subpixel stitches at distance.
+                    if(id=="NeckSeal"&&d==1&&mm.Count==2&&mm[1]==mats["Nylon"]&&mm[0]==mats["Duck"]){
+                        mm.RemoveAt(1);triangles.RemoveAt(1);
+                    }
                     if(d==1&&(ns==0||separate||triangles.Sum(t=>t.Length)>art.mesh.triangles.Length*.84f))continue;
                     if(id=="Boom"){
                         if(d==0)BadgeSheet(art.pivot,ref verts,ref normals,ref uv);
@@ -227,13 +236,17 @@ public static partial class LB {
                     }
                     if(rotor){triangles=new List<int[]>{triangles.SelectMany(t=>t).ToArray()};mm=new List<Material>{mats["Blade"]};}
                     var mesh=new Mesh();
-                    if(verts.Length>=65535)mesh.indexFormat=IndexFormat.UInt32;
-                    if(d==1){
+                    if(d==1||frameLevels.Contains(id)){
                         var ids=triangles.SelectMany(t=>t).Distinct().ToArray(); int[] remap=new int[verts.Length];
+                        if(d==0)Array.Sort(ids);
+                        if(ids.Length>=65535)mesh.indexFormat=IndexFormat.UInt32;
                         for(int j=0;j<ids.Length;j++)remap[ids[j]]=j;
                         mesh.vertices=ids.Select(i=>verts[i]).ToArray();mesh.normals=ids.Select(i=>normals[i]).ToArray();mesh.uv=ids.Select(i=>uv[i]).ToArray();
                         foreach(var ar in triangles)for(int j=0;j<ar.Length;j++)ar[j]=remap[ar[j]];
-                    }else{mesh.vertices=verts;mesh.normals=normals;mesh.uv=uv;}
+                    }else{
+                        if(verts.Length>=65535)mesh.indexFormat=IndexFormat.UInt32;
+                        mesh.vertices=verts;mesh.normals=normals;mesh.uv=uv;
+                    }
                     mesh.subMeshCount=mm.Count;
                     for(int s=0;s<mm.Count;s++)mesh.SetTriangles(triangles[s],s,false);
                     mesh.RecalculateBounds();mesh.RecalculateTangents();
@@ -253,6 +266,58 @@ public static partial class LB {
         mr.allowOcclusionWhenDynamic=false;
         return mr;
     }
+    // The standard aircraft screen-size cutoff. This is evaluated by Unity per
+    // camera so magnified views still get the normal levels at long distance.
+    const float longSpan=16.55114f, longCut=.04f;
+    static void DistantView(){
+        var regular=new List<Renderer>();
+        var distant=new List<Renderer>();
+        var individual=new HashSet<Renderer>();
+        var tr=New(root,"Distant silhouette").transform;
+        foreach(var lod in root.GetComponentsInChildren<LODGroup>(true)){
+            if(!lod.name.StartsWith("LB_")||!lod.gameObject.activeInHierarchy)continue;
+            var levels=lod.GetLODs();
+            if(levels.Length!=2||levels[0].renderers.Length!=1)continue;
+            var mr=levels[0].renderers[0];
+            if(!mr||!mr.GetComponent<MeshFilter>())continue;
+            string id=mr.GetComponent<MeshFilter>().sharedMesh.name.Substring(3);
+            if(!parts.ContainsKey("Sky_"+id)&&id!="ShutterL"&&id!="ShutterR")continue;
+            foreach(var l in levels)foreach(var r in l.renderers)individual.Add(r);
+            levels[1].screenRelativeTransitionHeight=longCut*lod.size/longSpan;
+            lod.SetLODs(levels);
+        }
+        foreach(var mr in root.GetComponentsInChildren<MeshRenderer>(true)){
+            if(!mr.gameObject.activeInHierarchy||!mr.TryGetComponent<MeshFilter>(out var filter)||!filter.sharedMesh)continue;
+            string id=filter.sharedMesh.name;
+            if(!id.StartsWith("LB_")||id.EndsWith("_far"))continue;
+            id=id.Substring(3);
+            if(id=="PilotPanel")continue;
+            bool hasProxy=parts.TryGetValue("Sky_"+id,out var shape);
+            if(!hasProxy&&!id.StartsWith("Pointer")&&!id.StartsWith("Annunciator_")&&
+               !id.StartsWith("Pedal")&&!id.StartsWith("Cyclic")&&!id.StartsWith("Collective")&&
+               !id.StartsWith("Shoe")&&!id.StartsWith("Shutter")&&
+               id!="PFD"&&id!="HoverPage"&&id!="PowerPage"&&id!="Tactical"&&id!="RadioLED")continue;
+            if(!individual.Contains(mr))regular.Add(mr);
+            if(!hasProxy)continue;
+            var proxy=New(mr.transform,"Distant "+id);
+            var far=Draw(proxy,shape.mesh,shape.mats,id.StartsWith("Canopy"));
+            distant.Add(far);
+        }
+        Assert(regular.Count>0&&distant.Count>0,"Distant aircraft renderers");
+        var group=tr.gameObject.AddComponent<LODGroup>();
+        group.SetLODs(new[]{new LOD(longCut,regular.ToArray()),new LOD(.00001f,distant.ToArray())});
+        group.localReferencePoint=V.zero;group.size=longSpan;
+        foreach(var pilot in ac.pilots){
+            using(var so=new SerializedObject(pilot)){
+                var skin=(SkinnedMeshRenderer)so.FindProperty("skinnedMeshRenderer").objectReferenceValue;
+                var holder=skin.transform.parent.gameObject;
+                var pilotLod=holder.AddComponent<LODGroup>();
+                pilotLod.SetLODs(new[]{new LOD(longCut/longSpan,new Renderer[]{skin})});
+                pilotLod.localReferencePoint=V.zero;pilotLod.size=1f;
+            }
+        }
+        Debug.Log("LB_DISTANT "+regular.Count+" regular, "+distant.Count+" silhouettes");
+    }
     static MeshRenderer ArtOn(Transform parent,string name,V? position=null,bool local=false) {
         var a=parts[name];var tr=New(parent,"LB_"+name).transform;
         if(local)tr.localPosition=position??V.zero;else tr.position=position??a.pivot;
@@ -260,7 +325,19 @@ public static partial class LB {
         if(a.far){
             var l=tr.gameObject.AddComponent<LODGroup>();var f=New(tr,"LB_"+name+"_distant");
             var far=Draw(f,a.far,a.farMats);
-            l.SetLODs(new[]{new LOD(.11f,new Renderer[]{mr}),new LOD(.00001f,new Renderer[]{far})});l.RecalculateBounds();
+            // Use the projected size of the assembly, including the current camera zoom.
+            bool gun=name.StartsWith("GauSpin")||name.StartsWith("Gau19")||name.StartsWith("Scout")||name.StartsWith("Cluster");
+            float cut=name=="NeckSeal"?.025f:gun?.225f:.11f;
+            l.SetLODs(new[]{new LOD(cut,new Renderer[]{mr}),new LOD(.00001f,new Renderer[]{far})});l.RecalculateBounds();
+            if(gun||name.StartsWith("Hanger")||name.StartsWith("Tip")){
+                var tiers=l.GetLODs();tiers[1].screenRelativeTransitionHeight=longCut*l.size/longSpan;l.SetLODs(tiers);
+            }
+        }else if(name.StartsWith("Hanger")||name.StartsWith("Tip")){
+            var l=tr.gameObject.AddComponent<LODGroup>();
+            var tiers=new[]{new LOD(longCut,new Renderer[]{mr})};
+            l.SetLODs(tiers);l.RecalculateBounds();
+            tiers[0].screenRelativeTransitionHeight=longCut*l.size/longSpan;
+            l.SetLODs(tiers);
         }
         return mr;
     }

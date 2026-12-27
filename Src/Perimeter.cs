@@ -56,7 +56,7 @@ namespace AH16N {
             unit=c;
             body=c.GetComponent<BoxCollider>();
             var rig=c.transform.Find("LB_Rider");
-            if(rig)person=new Rider(rig,c.transform,false);
+            if(rig){person=new Rider(rig,c.transform,false);person.EnableFormation();}
             if(c.rb){
                 if(!c.rb.isKinematic){c.rb.linearVelocity=V.zero;c.rb.angularVelocity=V.zero;}
                 c.rb.useGravity=false;c.rb.isKinematic=true;

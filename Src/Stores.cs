@@ -94,7 +94,7 @@ namespace AH16N {
         bool DisplayPair(out bool redrawAux){
             bool landing=landWindow&&landWindow.isActiveAndEnabled;
             bool tracked=targetWindow&&targetWindow.isActiveAndEnabled;
-            var lens=sight&&optic!=null?optic.GetValue(sight) as Camera:null;
+            var lens=CurrentLens;
             var image=landing?landWindow:targetWindow;
             bool video=(landing||tracked)&&lens&&lens.isActiveAndEnabled&&image&&image.texture;
             bool redraw=true;
@@ -151,6 +151,9 @@ namespace AH16N {
                 default:return code;
             }
         }
+        static readonly string[] squadCounts=new string[9];
+        static string SquadCount(int n)=>n<0||n>=squadCounts.Length?"SQUAD   "+n+" / 8":
+            squadCounts[n]??(squadCounts[n]="SQUAD   "+Digits(n)+" / 8");
         void DrawStores(){
             var wm=a.weaponManager;if(!wm||wm.hardpointSets==null||wm.hardpointSets.Length<4)return;
             plot.Rect(0,298,480,2,dim);
@@ -175,7 +178,7 @@ namespace AH16N {
                     wm.currentWeaponStation.Weapons.Contains(section.team)||section.active||section.PickingUp)){
                 string note=section.Status;
                 var cue=note=="READY"||note=="ON FOOT"||note=="CLEAR"?green:note=="LINES"||note=="SLIDING"||note=="EXITING"?ice:amber;
-                plot.Mid(240,310,"SQUAD   "+section.team.ammo+" / 8",white,21);
+                plot.Mid(240,310,SquadCount(section.team.ammo),white,21);
                 if(note=="TOO HIGH"){
                     plot.Mid(240,336,note,cue,21);
                     plot.Mid(240,359,section.DescentReadout(),cue,18);

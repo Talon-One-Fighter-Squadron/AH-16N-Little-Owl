@@ -28,10 +28,15 @@ foreach($file in (Get-ChildItem -LiteralPath "$PSScriptRoot\Src" -Filter '*.cs' 
     $options+=$file.FullName
 }
 $basket=Join-Path $PSScriptRoot 'Baked\Rescue\OwlRescue.bytes'
+$cloth=Join-Path $PSScriptRoot 'Baked\owlformation.bundle'
+$options+="-resource:$cloth,OwlFormation.bundle"
 if(Test-Path -LiteralPath $basket -PathType Leaf){$options+="-resource:$basket,OwlRescue.bytes"}
 $hydra=Join-Path $PSScriptRoot 'Baked\OwlHydra.bytes'
 if(!(Test-Path -LiteralPath $hydra -PathType Leaf)){throw "Missing M261 art resource."}
 $options+="-resource:$hydra,OwlHydra.bytes"
+foreach($take in (Get-ChildItem -LiteralPath "$PSScriptRoot\Baked\Audio" -File -Filter '*.pcm' | Sort-Object Name)){
+    $options+="-resource:$($take.FullName),OwlAudio.$($take.Name)"
+}
 foreach($side in 'Port','Starboard'){
     $name="OwlLock$side.pcm"
     $voice=Join-Path $PSScriptRoot "Baked\$name"

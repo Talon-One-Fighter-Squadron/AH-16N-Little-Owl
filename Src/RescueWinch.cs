@@ -103,6 +103,7 @@ namespace AH16N {
             davit.localPosition=new V(1.79f,.765f,.015f);
             box=BasketArt.Basket(transform);
             cable=new RescueCable(a,davit,box);
+            FitWinchSound();
             state=Phase.Docked;
             lastFire=-10;hold=0;Saved=0;
             LittleOwl.Log.LogInfo("Rescue winch fitted to the starboard cabin.");
@@ -162,6 +163,7 @@ namespace AH16N {
             bool wetBoard=state==Phase.Board&&rider!=null&&rider.Water;
             cable.Step(dt,up,weight,wetBoard?timer/RescuePilot.SeatTime:0,
                 wetBoard?rider.BoardingSide*rider.Mass:0);
+            MeasureTravel(dt);
             bool quiet=CanReach&&WithinPickupSpeed(cable.Wet,cable.Velocity);
             slow=quiet?0:slow+dt;
             switch(state){
@@ -224,6 +226,7 @@ namespace AH16N {
         void LateUpdate(){
             if(!Equipped){if(active)Remove();return;}
             foreach(var plate in plates)if(plate&&plate.enabled)plate.enabled=false;
+            UpdateWinchSound();
             if(state==Phase.Docked){cable.DrawDocked();UpdateGuide();return;}
             cable.Draw();
             if(rider!=null&&rider.Valid){
@@ -236,9 +239,10 @@ namespace AH16N {
             var swimmer=rider!=null&&rider.Water&&rider.Valid?rider:null;
             wake?.Update(box,cable.Draft,swimmer?.LeftWrist,swimmer?.RightWrist,swimmer?.Pelvis,swimmer?.Swimming??0);
         }
-        void OnDisable(){ReleaseGuide();if(active)Cancel();}
+        void OnDisable(){QuietWinch();ReleaseGuide();if(active)Cancel();}
         void OnDestroy(){Remove();}
         internal void Remove(){
+            QuietWinch();
             ReleaseGuide();
             if(!active)return;
             active=false;

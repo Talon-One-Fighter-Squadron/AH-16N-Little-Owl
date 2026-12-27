@@ -2,9 +2,9 @@ using UnityEngine;
 
 namespace AH16N {
     // Cosmetic drive on this attachment only. The game still owns trigger
-    // state, safety, ammunition, recoil, projectiles, smoke and sound.
+    // state, safety, ammunition, recoil, projectiles and smoke.
     [DefaultExecutionOrder(200)]
-    internal sealed class GauDrive:MonoBehaviour {
+    internal sealed partial class GauDrive:MonoBehaviour {
         const float Nominal=2600f, Accelerate=.12f, Coast=.52f, Hold=.061f, PulseTime=.020f;
         static readonly int Pulse=Shader.PropertyToID("_Pulse");
         readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
@@ -16,7 +16,7 @@ namespace AH16N {
         float phase,speed,driveTime,pulseTime,seed,elapsed,sinceShot,turnRate=Nominal,demand=Nominal;
         Vector4 flare;
 
-        internal static void Attach(GameObject root,bool port){
+        internal static void Attach(GameObject root,bool port,Aircraft aircraft){
             var g=root.GetComponentInChildren<Gun>(true);
             if(!g||g.GetComponent<GauDrive>())return;
             var cluster=g.transform.Find(port?"recoil/LB_GauSpinL":"recoil/LB_GauSpinR");
@@ -35,14 +35,20 @@ namespace AH16N {
             }
             motor.gun=g;motor.rotor=cluster;motor.flash=pulse;
             motor.zero=cluster.localRotation;motor.seed=port?1.26f:5.73f;
+            motor.owner=aircraft;
+            motor.choice=port?0:2;
         }
+        // The hardpoint installs its prefab before Gun.Awake has filled sources.
+        void Start()=>FitDriveSound();
         void ResetDrive(){
-            previous=-1;observed=0;speed=driveTime=pulseTime=elapsed=sinceShot=0;
+            OwlAudio.Stop(driveSound);
+            previous=-1;observed=pendingShots=0;speed=driveTime=pulseTime=elapsed=sinceShot=0;
             turnRate=demand=Nominal;
             if(flash)flash.enabled=false;
         }
         void OnDisable()=>ResetDrive();
         void LateUpdate(){
+            if(light){FollowNativeSpin();return;}
             if(!gun||!rotor||!flash||!gun.isActiveAndEnabled){
                 if(previous>=0)ResetDrive();
                 return;
@@ -50,11 +56,13 @@ namespace AH16N {
             float dt=Time.deltaTime;
             if(dt<=0)return;
             int count=gun.GetAmmoTotal();
-            int fired=previous-count;
+            int fired=pendingShots>0?pendingShots:previous-count;
+            bool discharge=pendingShots>0;
+            pendingShots=0;
             previous=count;
             // A magazine installation, resupply or mass removal of stores
             // must never produce a flash. Observe actual rounds spent.
-            bool shot=fired>0&&fired<=Mathf.CeilToInt(26*dt)+1;
+            bool shot=discharge||(fired>0&&fired<=Mathf.CeilToInt(26*dt)+1);
             elapsed+=dt;sinceShot+=dt;
             if(shot){
                 // Native fire intervals are rounded to physics ticks. Average
@@ -86,6 +94,7 @@ namespace AH16N {
                 if(step>48f)step=48f+6f*(1f-Mathf.Exp((48f-step)/6f));
                 phase=Mathf.Repeat(phase+step,360f);
                 rotor.localRotation=zero*Quaternion.AngleAxis(phase,Vector3.forward);
+                UpdateDriveSound();
             }
             if(pulseTime>0){
                 float t=pulseTime/PulseTime;

@@ -13,3 +13,4 @@
 *.weights binary
 *.bytes binary
 *.pcm binary
+*.bundle binary

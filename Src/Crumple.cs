@@ -55,8 +55,12 @@ namespace AH16N {
             internal static void Prepare(){
                 if(prepared)return;
                 prepared=true;
-                // Reserve reusable storage on initial cockpit load, not first contact.
-                Size(36000);
+                // The nose and cabin exceed 65,536 vertices. Reserve room for
+                // the largest authored skin once, shared by all aircraft, so a
+                // first impact doesn't discard six large staging buffers.
+                Size(81920);
+                if(indices.Capacity<81920)indices.Capacity=81920;
+                if(alloy.Capacity<4096)alloy.Capacity=4096;
                 // Let Mono initialize the parallel loop off the render thread.
                 // This touches neither the live scratch arrays nor any Unity object.
                 int n=lanes;
@@ -64,7 +68,7 @@ namespace AH16N {
             }
             internal static void Size(int size){
                 if(load.Length>=size)return;
-                int capacity=Mathf.NextPowerOfTwo(size);
+                int capacity=size<=81920?81920:Mathf.NextPowerOfTwo(size);
                 load=new float[capacity];strain=new float[capacity];
                 output=new V[capacity];
                 points.Capacity=before.Capacity=after.Capacity=capacity;

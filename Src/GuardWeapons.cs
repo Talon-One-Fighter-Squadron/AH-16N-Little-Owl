@@ -62,6 +62,7 @@ namespace AH16N {
             return pick;
         }
         internal bool Reserved(Sentry self,Unit candidate){
+            if(!self.AA&&Sentry.Inbound(self,candidate))return true;
             foreach(var guard in soldiers){
                 if(!guard||guard==self)continue;
                 if(!guard.lost&&guard.victim==candidate)return true;
@@ -74,19 +75,27 @@ namespace AH16N {
             if(!hq||Time.time<(who.AA?nextAirClaim:nextClaim))return null;
             var threat=Priority(who);
             if(threat)return threat;
-            hq.GetTargetsWithinRange(reports,who.transform,who.AA?AirArc.Radius:Sentry.Radius,false);
+            var observer=who.transform;
+            hq.GetTargetsWithinRange(reports,observer,who.AA?AirArc.Radius:Sentry.Radius,false);
+            if(reports.Count==0)return null;
+            var eye=observer.position;var nose=observer.forward;
             float best=float.MaxValue;Unit pick=null;
             foreach(var t in reports){
-                if(t==null||!t.TryGetUnit(out Unit gv)||!who.InRange(gv))continue;
+                if(t==null||!t.TryGetUnit(out Unit gv))continue;
+                if(who.AA?!(gv is Aircraft):!(gv is GroundVehicle||gv is Ship||gv is Building))continue;
+                if(!gv)continue;
                 int spent=Expended(gv);
-                if(spent>=2||Reserved(who,gv))continue;
-                var diff=gv.transform.position-who.transform.position;
+                if(spent>=2||spent*10000f>=best)continue;
+                var diff=gv.transform.position-eye;
                 // An unengaged contact always outranks a second attempt.
-                float weight=spent*10000f+diff.magnitude+V.Angle(diff,who.transform.forward)*.74f;
-                if(weight>=best)continue;
+                float weight=spent*10000f+diff.magnitude;
+                if(weight>=best||!who.InRange(gv))continue;
+                if(!who.AA&&Sentry.Covered(who,gv))weight+=2400f;
+                weight+=V.Angle(diff,nose)*.74f;
+                if(weight>=best||Reserved(who,gv))continue;
                 // A kneeling teammate in the lane makes this a poor first
                 // choice. Stepping to shoulder the tube may still open it up.
-                if(!who.MatesClear(who.transform.position,diff.normalized,1.21f))weight+=5000f;
+                if(!who.MatesClear(eye,diff.normalized,1.21f))weight+=5000f;
                 // Only cast for a candidate that could beat the current choice.
                 if(weight>=best||!who.Unobstructed(gv))continue;
                 best=weight;pick=gv;
@@ -192,12 +201,13 @@ namespace AH16N {
             return !Physics.SphereCast(exit,.22f,low,out _,length,solids,QueryTriggerInteraction.Ignore);
         }
         void Review(float now){
-            if(rounds<=0||!person.HasTube||now<nextLook)return;
+            if(rounds<=0||now<nextLook||!person.HasTube)return;
+            if(!ReferenceEquals(assignment,null)&&!victim)ForgetAssignment();
             nextLook=now+(AA?.17f:.281f)+.035f*(seat%3);
             if(victim&&!moving&&!detail.FiringAtUs(victim)){
                 var attacker=detail.Priority(this);
                 if(attacker){
-                    victim=attacker;started=now;settled=obscured=0;call=default;
+                    victim=attacker;Coordinate();started=now;settled=obscured=0;call=default;
                 }
             }
             if(victim){
@@ -205,7 +215,7 @@ namespace AH16N {
                 else if(obscured<=0)obscured=now;
                 if(victim.disabled||obscured>0&&now-obscured>.66f||now-started>10.5f||
                     AA&&draw>.02f&&Q.Angle(facing,FlatHeading(Centre(victim)-Eye,facing))>65){
-                    victim=null;reloadAt=Max(reloadAt,now+1.65f);settled=0;return;
+                    victim=null;ForgetAssignment();reloadAt=Max(reloadAt,now+1.65f);settled=0;return;
                 }
                 if(!moving&&draw<.02f&&Q.Angle(facing,FlatHeading(Centre(victim)-Eye,facing))>29)
                     StepTo(FlatHeading(Centre(victim)-Eye,facing),true);
@@ -215,6 +225,7 @@ namespace AH16N {
             var found=detail.FindVehicle(this);
             if(!found)return;
             victim=found;
+            Coordinate();
             call=default;
             if(AA)detail.nextAirClaim=now+.18f;else detail.nextClaim=now+.19f;
             started=now;obscured=settled=0;
@@ -248,6 +259,7 @@ namespace AH16N {
         void TryLaunch(float now){
             if(!victim||moving||draw<.999f||settled<(AA?.20f:.22f)||rounds<=0||now<reloadAt||
                 !unit||unit.disabled||!unit.IsServer||!person.HasTube||!Spawner.i||call.Waiting(victim,now))return;
+            if(!AA&&Inbound(this,victim))return;
             var origin=person.TubeEnd;var look=person.TubeLook;
             V forward=look*V.forward;
             V line=Centre(victim)-origin;
@@ -256,16 +268,17 @@ namespace AH16N {
                 settled=0;
                 // Do not stay in a blocked shooting animation. Fold the launcher
                 // and let the nearest member with a clear view take the contact.
-                if(now-started>5.5f){victim=null;reloadAt=now+2.17f;}
+                if(now-started>5.5f){victim=null;ForgetAssignment();reloadAt=now+2.17f;}
                 return;
             }
             var prefab=Round();
-            if(!prefab){victim=null;return;}
+            if(!prefab){victim=null;ForgetAssignment();return;}
             if(AA&&call.Hold(detail.radio,seat,victim,now))return;
             var missile=AA?AirWatch.Fire(person,unit,victim,V.zero):
                 JavelinFlight.Launch(prefab,person,unit,victim,line.magnitude);
-            if(!missile){victim=null;reloadAt=now+1.52f;return;}
+            if(!missile){victim=null;ForgetAssignment();reloadAt=now+1.52f;return;}
             inFlight=missile;lastVictim=victim;detail.Fired(victim);victim=null;
+            ForgetAssignment();
             rounds--;shock=1;settled=0;revealUntil=now+6f;
             waitAfterShot=now+.53f;reloadAt=now+8f;nextStep=now+2.82f;
             LittleOwl.Log.LogInfo("Team "+unit.persistentID.Id+(AA?" FIM-92 "+AirWatch.MissileName+" #":" AT-145 #")+missile.persistentID.Id+

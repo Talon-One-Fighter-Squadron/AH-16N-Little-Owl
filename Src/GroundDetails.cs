@@ -6,27 +6,33 @@ using static UnityEngine.Mathf;
 namespace AH16N {
     internal sealed partial class Sentry {
         MeshRenderer footMark;Mesh footMesh;
-        readonly V[] corners=new V[16];
-        readonly Color32[] tints=new Color32[16];
+        // Mesh setters copy these buffers synchronously on Unity's main thread.
+        // Each contact retains its own mesh for independent foot articulation.
+        static readonly V[] corners=new V[16];
+        static readonly Color32[] tints=new Color32[16];
+        static readonly Vector2[] stampUV=new Vector2[16];
+        static readonly int[] stampIndices=new int[24];
+        static bool stampReady;
         bool fixedMark;
         void MakeFooting(){
             var anchor=transform.Find("LB_Footing");if(!anchor)return;
             footMark=anchor.GetComponent<MeshRenderer>();
-            var uv=new Vector2[16];var idx=new int[24];
-            for(int j=0;j<4;j++){
+            if(!stampReady)for(int j=0;j<4;j++){
                 int k=j*4,t=j*6;
-                uv[k]=Vector2.zero;uv[k+1]=Vector2.right;uv[k+2]=Vector2.one;uv[k+3]=Vector2.up;
-                idx[t]=idx[t+3]=k;idx[t+1]=idx[t+5]=k+2;idx[t+2]=k+1;idx[t+4]=k+3;
+                stampUV[k]=Vector2.zero;stampUV[k+1]=Vector2.right;stampUV[k+2]=Vector2.one;stampUV[k+3]=Vector2.up;
+                stampIndices[t]=stampIndices[t+3]=k;stampIndices[t+1]=stampIndices[t+5]=k+2;stampIndices[t+2]=k+1;stampIndices[t+4]=k+3;
             }
+            stampReady=true;
             footMesh=new Mesh{name="Foot contact"};footMesh.MarkDynamic();
-            footMesh.vertices=corners;footMesh.colors32=tints;footMesh.uv=uv;footMesh.triangles=idx;
-            anchor.gameObject.AddComponent<MeshFilter>().sharedMesh=footMesh;
+            footMesh.vertices=corners;footMesh.uv=stampUV;footMesh.triangles=stampIndices;
+            stampFilter=anchor.gameObject.AddComponent<MeshFilter>();stampFilter.sharedMesh=footMesh;
             footMark.enabled=true;
         }
         void Footing(V p,Q angle,float kneel,float walk,int index){
             if(!footMesh)MakeFooting();
             if(!footMesh||!footMark)return;
             if(fixedMark&&!moving&&kneel>.999f)return;
+            batch?.Remove(this);
             fixedMark=!moving&&kneel>.999f;
             float k=(index&1)==1?-1:1;
             float scale=Rider.Size(index);
@@ -61,7 +67,8 @@ namespace AH16N {
                 Patch(i+2,foot,.199f,.315f,.605f*contact);
             }
             footMesh.vertices=corners;footMesh.colors32=tints;footMesh.RecalculateBounds();
+            GroupContact();
         }
-        void OnDestroy(){if(footMesh)Destroy(footMesh);}
+        void OnDestroy(){batch?.Remove(this);if(footMesh)Destroy(footMesh);}
     }
 }

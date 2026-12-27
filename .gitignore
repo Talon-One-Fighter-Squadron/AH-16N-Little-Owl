@@ -21,3 +21,8 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+/Baked/Aircraft.bin.unoptimized
+/Baked/Aircraft.trim.bin
+/Baked/Aircraft.*.tmp
+/Baked/profiles.json
+/Baked/full-profiles.json

@@ -39,11 +39,19 @@ def plate(key,pt,up,r,width,height,m):
 def rivet(p,axis,r=.006,m='Titanium',n=7):
     # Sub-pixel head facets used to flash silver when the camera backed away.
     if r<=.007 and m in ('Titanium','Steel'):m='Fastener'
-    u=V(axis).normalized();return rod('Flush fastener',V(p)-u*r*.21,V(p)+u*r*.30,r,m,max(8,n),r*.81)
+    u=V(axis).normalized()
+    if hardware(m) and r<=.008:
+        M=V((0,0,1)).rotation_difference(u)
+        N=7
+        verts=circle(V(p)-u*r*.1,M,r,N)+[V(p)+u*r*.30]
+        return mesh('Flush fastener',verts,[(i,(i+1)%N,N) for i in range(N)],m)
+    return rod('Flush fastener',V(p)-u*r*.21,V(p)+u*r*.30,r,m,max(8,n),r*.81)
 def dimring(n,p,normal,r,t,m='Titanium',N=22):
+    if trim_pass and n in ('Retaining bezel','Glass edge'):N=36
     M=V((0,0,1)).rotation_difference(V(normal).normalized())
     return tube(n,circle(p,M,r,N),t,m,6,True)
 def rounded(n,p,d,r,m='Parker',a=(0,0,0),b=.002,K=4):
     w,l,h=d;M=basis(a);r=min(r,w*.4999,h*.4999)
+    if hardware(m):K=min(K,max(1,math.ceil(facets(m,r,4*K)/4)))
     profile=[(sx*(w*.5-r)+r*cos(t),sz*(h*.5-r)+r*sin(t)) for j,(sx,sz) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]) for t in span(j*pi*.5,(j+1)*pi*.5,K)]
     return rings(n,[[V(p)+M@V((x,y,z)) for x,z in profile] for y in [-l*.5,l*.5]],m,True,b,False)

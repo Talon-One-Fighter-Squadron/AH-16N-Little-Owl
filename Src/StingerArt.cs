@@ -16,19 +16,32 @@ namespace AH16N {
         internal static readonly V SupportHand=new V(-.041f,-.150f,.370f);
         internal static readonly V Eyepiece=new V(-.109f,.092f,.139f);
 
-        static Mesh detail,port,outline,wing,bridge,shade;
+        static Mesh detail,port,field,outline,wing,bridge,shade,folded;
         static Material finish;
         static Texture2D colour,metal;
         static bool failed;
 
         internal sealed class Fold {
             internal Transform inner,outer,frame,cover;
+            internal MeshFilter batched;
+            internal MeshRenderer b,c,d;
+            internal void Pack(){previous=-1;Set(0);}
             float previous=-1;
             // Swing the slotted screens clear of one another before lifting
             // the inboard leaf. The rear sight hood tilts to the eye side.
             internal void Set(float draw){
                 float f=Clamp01((draw-.23f)/.60f);
                 if(f==previous)return;
+                if(batched&&folded&&(f==0||previous==0)){
+                    // The four small parts only need separate transforms when
+                    // the sight unfolds. Keep the original hinges while moving.
+                    batched.sharedMesh=f==0?folded:wing;
+                    b.enabled=c.enabled=d.enabled=f!=0;
+                    if(f==0){
+                        inner.SetLocalPositionAndRotation(V.zero,Quaternion.identity);
+                        previous=0;return;
+                    }
+                }
                 previous=f;
                 var swing=Quaternion.AngleAxis(-82*(1-SmoothStep(0,1,f*1.95f)),V.forward);
                 frame.SetLocalPositionAndRotation(Hinge,swing);
@@ -58,21 +71,25 @@ namespace AH16N {
             rig=new Fold{inner=a.transform,outer=b.transform,frame=c.transform,cover=d.transform};
             rig.Set(0);
             group.SetLODs(new[]{
-                new LOD(.052f,new Renderer[]{PartMesh(left?port:detail),a,b,c,d}),
+                // Keep the moving sight parts on the same live hinges.
+                new LOD(.145f,new Renderer[]{PartMesh(left?port:detail),a,b,c,d}),
+                new LOD(.052f,new Renderer[]{PartMesh(field),a,b,c,d}),
                 new LOD(.0025f,new Renderer[]{PartMesh(outline)})});
             group.RecalculateBounds();
+            if(folded){
+                rig.batched=a.GetComponent<MeshFilter>();rig.b=b;rig.c=c;rig.d=d;
+                rig.Pack();
+            }
             return root.transform;
         }
         static bool Ready(){
-            if(finish&&detail&&port&&outline&&wing&&bridge&&shade)return true;
+            if(finish&&detail&&port&&field&&outline&&wing&&bridge&&shade)return true;
             if(failed)return false;
             var shader=Shader.Find("Universal Render Pipeline/Lit");
             if(!shader)return false;
             Release();
             try{
-                Paint(out var paint,out var mask);
-                colour=Page(paint,false);
-                metal=Page(mask,true);
+                Paint();
                 finish=new Material(shader){name="Owl air guard",hideFlags=HideFlags.HideAndDontSave};
                 finish.SetTexture("_BaseMap",colour);finish.SetColor("_BaseColor",Color.white);
                 finish.SetTexture("_MetallicGlossMap",metal);finish.EnableKeyword("_METALLICSPECGLOSSMAP");
@@ -82,10 +99,31 @@ namespace AH16N {
                 var hi=new Shape(true);
                 detail=hi.Build();
                 port=hi.MirrorPlates();
+                field=new Shape(false,true).Build();
                 outline=new Shape(false).Build();
-                wing=new Shape(true).Fitting(0);
-                bridge=new Shape(true).Fitting(1);
-                shade=new Shape(true).Fitting(2);
+                // The mesh uploads make independent copies. Reuse the same
+                // work buffers instead of allocating a whole launcher per hinge.
+                wing=hi.Fitting(0);
+                bridge=hi.Fitting(1);
+                shade=hi.Fitting(2);
+                // Combine exactly the four transforms from the closed sight,
+                // once per shared asset. UVs, normals and topology are preserved.
+                try{
+                    var swing=Quaternion.AngleAxis(-82,V.forward);
+                    CombineInstance At(Mesh m,V p,Quaternion q)=>new CombineInstance{
+                        mesh=m,transform=Matrix4x4.TRS(p,q,V.one)};
+                    folded=new Mesh{name="Air guard folded sight",hideFlags=HideFlags.HideAndDontSave};
+                    folded.CombineMeshes(new[]{At(wing,Hinge,Quaternion.AngleAxis(-180,V.forward)),
+                        At(wing,Hinge+swing*Span,Quaternion.identity),At(bridge,Hinge,swing),
+                        At(shade,Hood,Quaternion.identity)},true,true,false);
+                    if(folded.vertexCount!=wing.vertexCount*2+bridge.vertexCount+shade.vertexCount)
+                        throw new InvalidOperationException("Incomplete sight");
+                    folded.UploadMeshData(true);
+                }catch(Exception ex){
+                    if(folded)U.Destroy(folded);folded=null;
+                    LittleOwl.Log.LogWarning("Using individual sight parts: "+ex.Message);
+                }
+                wing.UploadMeshData(true);bridge.UploadMeshData(true);shade.UploadMeshData(true);
                 return true;
             }catch(Exception ex){
                 Release();failed=true;
@@ -94,30 +132,30 @@ namespace AH16N {
             }
         }
         internal static void Release(){
-            if(detail)U.Destroy(detail);if(port)U.Destroy(port);if(outline)U.Destroy(outline);
+            if(detail)U.Destroy(detail);if(port)U.Destroy(port);if(field)U.Destroy(field);if(outline)U.Destroy(outline);
             if(wing)U.Destroy(wing);if(bridge)U.Destroy(bridge);if(shade)U.Destroy(shade);
+            if(folded)U.Destroy(folded);folded=null;
             if(colour)U.Destroy(colour);if(metal)U.Destroy(metal);
             if(finish)U.Destroy(finish);
-            detail=port=outline=null;colour=metal=null;finish=null;failed=false;
+            detail=port=field=outline=null;colour=metal=null;finish=null;failed=false;
             wing=bridge=shade=null;
         }
 
         const int W=1024,H=512;
         static readonly V Hinge=new V(.054f,.018f,.474f),Span=new V(.139f,0,0),Hood=new V(-.036f,.122f,.334f);
         enum Part { Wrap,Olive,Edge,Fibre,Rubber,Ridge,Black,Steel,Alloy,Ink,Glass,Tape,Stock,Gold,Hood,Lens }
-        static Texture2D Page(Color32[] pixels,bool linear){
-            var texture=new Texture2D(W,H,TextureFormat.RGBA32,true,linear){
+        static Texture2D Page(bool linear){
+            return new Texture2D(W,H,TextureFormat.RGBA32,true,linear){
                 name=linear?"Owl grip and tube finish":"Owl grip and tube paint",
                 hideFlags=HideFlags.HideAndDontSave,wrapMode=TextureWrapMode.Clamp,
                 filterMode=FilterMode.Trilinear,anisoLevel=4
             };
-            texture.SetPixels32(pixels);texture.Apply(true,true);
-            return texture;
         }
         // Woven graphite on the barrel. Small yellow patches sit on the front
         // cuff alone. Panels share the upper palette and printed data plates.
-        static void Paint(out Color32[] paint,out Color32[] mask){
-            paint=new Color32[W*H];mask=new Color32[W*H];
+        static void Paint(){
+            colour=Page(false);metal=Page(true);
+            var paint=colour.GetPixelData<Color32>(0);var mask=metal.GetPixelData<Color32>(0);
             int[] rgb={0x2c2b2a,0x444437,0x555551,0x32342b,0x202022,0x2a292b,0x17191b,0x444748,
                        0x999b95,0xb4b29c,0x344047,0x28292a,0x383935,0xefb22e,0x252627,0x44545e};
             byte[] shine={114,82,98,68,45,75,39,114,143,54,201,61,88,85,72,192};
@@ -148,8 +186,9 @@ namespace AH16N {
             Plate(paint,mask,0,"FIM-92","STINGER");
             Plate(paint,mask,1,"WARNING"," ");
             Plate(paint,mask,2,"STINGER"," ");
+            colour.Apply(true,true);metal.Apply(true,true);
         }
-        static void Plate(Color32[] tex,Color32[] pbr,int panel,string first,string second){
+        static void Plate(Unity.Collections.NativeArray<Color32> tex,Unity.Collections.NativeArray<Color32> pbr,int panel,string first,string second){
             const string keys="FIM-92STNGERWAH16 ";
             string[] face={"1f101e10101010","1f04040404041f","111b1515111111","0000001f000000","0e11110f01020c","0e11010204081f",
                 "0f10100e01011e","1f040404040404","11191513111111","0e11101711110f","1f10101e10101f","1e11111e141211",
@@ -180,13 +219,13 @@ namespace AH16N {
             readonly List<V> vertices,normals;
             readonly List<UV> uv;
             readonly List<int> triangles;
-            readonly bool near;
+            readonly bool near,medium;
             readonly int sides;
-            internal Shape(bool near){
-                this.near=near;sides=near?24:10;
-                int capacity=near?9900:1200;
+            internal Shape(bool near,bool medium=false){
+                this.near=near;this.medium=medium;sides=near?24:medium?16:10;
+                int capacity=near?7552:medium?2200:768;
                 vertices=new List<V>(capacity);normals=new List<V>(capacity);
-                uv=new List<UV>(capacity);triangles=new List<int>(near?21000:2600);
+                uv=new List<UV>(capacity);triangles=new List<int>(near?17760:medium?5000:1500);
             }
             void Point(V p,V n,Part k,float u,float v){
                 vertices.Add(p);normals.Add(n);
@@ -285,6 +324,19 @@ namespace AH16N {
             }
             void Body(){
                 // Narrow rear tube. Only the very end flares into a thin flange.
+                if(!near&&!medium){
+                    // Preserve both flared ends and the yellow cuff wrap.
+                    Strip(Part.Black,Rear,0,Rear,.058f);
+                    Strip(Part.Rubber,Rear,.058f,-.669f,.034f);
+                    Strip(Part.Wrap,-.669f,.034f,.171f,.034f);
+                    Strip(Part.Tape,.171f,.034f,.18f,.038f);
+                    Strip(Part.Wrap,.18f,.038f,.635f,.038f);
+                    Strip(Part.Steel,.635f,.038f,.645f,.046f);
+                    Strip(Part.Wrap,.645f,.046f,.707f,.046f);
+                    Strip(Part.Rubber,.707f,.046f,Muzzle,.044f);
+                    Strip(Part.Black,Muzzle,.044f,Muzzle,0);
+                    return;
+                }
                 Strip(Part.Black,-.688f,0,-.688f,.032f);
                 Strip(Part.Hood,-.688f,.032f,Rear,.036f);
                 Strip(Part.Steel,Rear,.036f,Rear,.058f);
@@ -309,6 +361,12 @@ namespace AH16N {
                 // Fixed sling lugs on the tube.
                 Box(Part.Hood,0,-.04f,-.546f,.026f,.021f,.020f);
                 Box(Part.Steel,-.033f,-.039f,.190f,.015f,.027f,.022f);
+                if(medium){
+                    Collar(-.546f,.018f,.038f,Part.Steel);
+                    Collar(.192f,.024f,.042f,Part.Tape);
+                    Collar(.616f,.019f,.043f,Part.Steel);
+                    Box(Part.Rubber,0,-.033f,-.276f,.047f,.013f,.256f);
+                }
                 if(!near)return;
                 Collar(-.681f,.007f,.043f,Part.Ridge);
                 Collar(-.655f,.009f,.0365f,Part.Fibre);
@@ -352,7 +410,11 @@ namespace AH16N {
                 Ring(Part.Steel,-.078f,.048f,-.071f,.038f,can);
                 Ring(Part.Hood,-.071f,.038f,-.071f,0,can);
                 Box(Part.Fibre,.042f,.009f,.474f,.032f,.026f,.247f,.004f);
-                if(!near)Box(Part.Tape,.053f,-.090f,.476f,.016f,.118f,.243f);
+                if(medium){
+                    Rib(Part.Black,0,-.077f,.270f,-.118f,.300f,.016f,.006f);
+                    Rib(Part.Hood,0,-.118f,.300f,-.123f,.249f,.016f,.005f);
+                }
+                if(!near&&!medium)Box(Part.Tape,.053f,-.090f,.476f,.016f,.118f,.243f);
                 if(!near)return;
                 Ring(Part.Ridge,-.183f,.040f,-.182f,.049f,can);
                 Ring(Part.Black,-.182f,.049f,-.172f,.049f,can);
@@ -435,10 +497,11 @@ namespace AH16N {
             void Aperture(float z,float radius,float thickness){
                 float x=Eyepiece.x,y=Eyepiece.y;
                 float inside=radius-thickness;
-                Strip(Part.Ridge,z-.003f,inside,z-.003f,radius,x,y,24);
-                Strip(Part.Steel,z-.003f,radius,z+.003f,radius,x,y,24);
-                Strip(Part.Ridge,z+.003f,radius,z+.003f,inside,x,y,24);
-                Strip(Part.Black,z+.003f,inside,z-.003f,inside,x,y,24);
+                int n=near?24:8;
+                Strip(Part.Ridge,z-.003f,inside,z-.003f,radius,x,y,n);
+                Strip(Part.Steel,z-.003f,radius,z+.003f,radius,x,y,n);
+                Strip(Part.Ridge,z+.003f,radius,z+.003f,inside,x,y,n);
+                Strip(Part.Black,z+.003f,inside,z-.003f,inside,x,y,n);
                 Box(Part.Hood,(x+radius-.030f)*.5f,y,z,-.027f-x-radius,.008f,.012f,.002f);
             }
             void Optic(){
@@ -452,6 +515,13 @@ namespace AH16N {
                 Box(Part.Steel,-.019f,.090f,.175f,.066f,.033f,.059f,.006f,17);
                 Box(Part.Black,-.025f,.116f,.175f,.064f,.039f,.049f,.008f);
                 Box(Part.Hood,-.053f,.114f,.157f,.031f,.023f,.042f,.005f);
+                if(medium){
+                    Aperture(.159f,.0175f,.004f);
+                    Aperture(.48f,.027f,.003f);
+                    Shield(8);
+                    Box(Part.Ridge,Eyepiece.x,.078f,.48f,.0023f,.031f,.004f);
+                    Box(Part.Steel,.002f,.05f,.254f,.032f,.032f,.077f);
+                }
                 if(!near)return;
                 Strip(Part.Black,.216f,0,.216f,.016f,.002f,.05f,12);
                 Strip(Part.Steel,.216f,.016f,.292f,.016f,.002f,.05f,12);
@@ -481,36 +551,40 @@ namespace AH16N {
                 Aperture(.48f,.027f,.003f);
                 Box(Part.Ridge,Eyepiece.x,.078f,.48f,.0023f,.031f,.004f);
                 Box(Part.Ink,Eyepiece.x,.092f,.48f,.003f,.003f,.0043f);
+                Shield(16);
+                Box(Part.Hood,-.019f,.032f,.272f,.044f,.018f,.027f,.003f);
+                Box(Part.Steel,-.034f,.033f,.277f,.008f,.033f,.014f,.003f);
+                Rib(Part.Alloy,-.035f,.052f,.268f,.006f,.293f,.002f,.002f);
+                Rib(Part.Alloy,-.035f,.006f,.293f,.003f,.331f,.002f,.002f);
+            }
+            void Shield(int segments){
                 // Clear shield rim behind the two open apertures.
                 // Join each section of the rim to its neighbours so it has
                 // thickness even when viewed along its edge.
-                for(int j=0;j<=16;j++){
-                    float t=j*(PI/16);
+                for(int j=0;j<=segments;j++){
+                    float t=j*(PI/segments);
                     V p=new V(-.095f+.039f*Cos(t),.11f-.041f*Sin(t),.146f);
                     V radial=new V(.041f*Cos(t),-.039f*Sin(t),0).normalized;
                     int start=vertices.Count;
                     for(int i=0;i<4;i++){
                         float a=(i+.5f)*(PI/2);
                         V n=radial*Cos(a)+V.forward*Sin(a);
-                        Point(p+.00205f*n,n,Part.Alloy,j/16f,i/3f);
+                        Point(p+.00205f*n,n,Part.Alloy,(float)j/segments,i/3f);
                         if(j==0)continue;
                         int u=start+i,v=start+(i+1)%4;
                         Tri(u-4,v-4,v);Tri(u-4,v,u);
                     }
                 }
                 Box(Part.Steel,-.095f,.110f,.146f,.080f,.003f,.003f);
-                Box(Part.Hood,-.019f,.032f,.272f,.044f,.018f,.027f,.003f);
-                Box(Part.Steel,-.034f,.033f,.277f,.008f,.033f,.014f,.003f);
-                Rib(Part.Alloy,-.035f,.052f,.268f,.006f,.293f,.002f,.002f);
-                Rib(Part.Alloy,-.035f,.006f,.293f,.003f,.331f,.002f,.002f);
             }
             internal Mesh Build(){
                 Body();Stock();Optic();
                 return Finish();
             }
             internal Mesh Fitting(int part){
+                vertices.Clear();normals.Clear();uv.Clear();triangles.Clear();plates.Clear();
                 if(part==0)Flap();else if(part==1)Frame();else Cover();
-                return Finish();
+                return Finish(true);
             }
             internal Mesh MirrorPlates(){
                 foreach(int i in plates){
@@ -520,10 +594,10 @@ namespace AH16N {
                 }
                 return Finish();
             }
-            Mesh Finish(){
-                var mesh=new Mesh{name=near?"Air guard detail":"Air guard outline",hideFlags=HideFlags.HideAndDontSave};
+            Mesh Finish(bool readable=false){
+                var mesh=new Mesh{name=near?"Air guard detail":medium?"Air guard field":"Air guard outline",hideFlags=HideFlags.HideAndDontSave};
                 mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetUVs(0,uv);
-                mesh.SetTriangles(triangles,0,true);mesh.UploadMeshData(true);
+                mesh.SetTriangles(triangles,0,true);if(!readable)mesh.UploadMeshData(true);
                 return mesh;
             }
         }

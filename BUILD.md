@@ -11,7 +11,7 @@ For normal play, [install the release ZIP](README.md#install). The steps below a
 | `Baked` | Original aircraft geometry, pivot and sensor data, dispenser positions and custom rig weights |
 | `Guides` | The text files shipped with the aircraft |
 
-The plugin embeds the two crew lock calls from `Baked/OwlLockPort.pcm` and `Baked/OwlLockStarboard.pcm`. Both are 24 kHz mono, signed 16-bit little-endian PCM without a header.
+The plugin embeds the two crew lock calls from `Baked/OwlLockPort.pcm` and `Baked/OwlLockStarboard.pcm`. Both are 24 kHz mono, signed 16-bit little-endian PCM without a header. The aircraft, gun and rescue clips in `Baked/Audio` use 32 kHz with the same sample format.
 
 Stock stores, sounds and infantry appearances resolve against the installed game. `SeatRig.weights` holds animation weights for the installed infantry mesh. The alternate rig in `Model/trooper.py` is part of the mod. No game installation files, third-party mods, or reference models are included.
 
@@ -29,15 +29,25 @@ Use a .NET SDK and a local Nuclear Option 0.35 installation with BepInEx 5.4.23.
 
 This produces `Mods\LittleOwl.dll`. It references the local managed assemblies without copying them.
 
+### Optional formation shader rebuild
+
+The checked-in `Baked/owlformation.bundle` is ready for the plugin build. After editing `Src/Formation.shader`, prepare a separate Unity 6000.3.28f1 project with URP 17.3 for Windows DX11. Create the `Assets/Editor` folder, set **Instancing Variants** to **Keep All** in Graphics settings, save and close Unity.
+
+```powershell
+.\Build-Formation.ps1 -ProjectPath 'D:\Owl\Formation' -EditorPath 'D:\Unity\6000.3.28f1\Editor\Unity.exe'
+```
+
+The script copies `Tools/FitCloth.cs` and the shader into that project and replaces the bundle in this checkout. Run the plugin build again to embed the new bundle.
+
 ### 2. Aircraft art
 
-Skip this step to use the supplied geometry. To regenerate the editable scene, use Blender 5.3.1 and Python 3 with NumPy on PATH. The script runs `Paint/atlas.py` followed by `Paint/wrap.py` on the fresh export. The second pass maps the roof and the base of the boom on both detail levels. This rewrites the model export, so keep hand edits to generated files separately.
+Skip this step to use the supplied geometry. To regenerate the editable scene, use Blender 5.3.1 and Python 3 with NumPy and SciPy on PATH. The final geometry pass uses the meshoptimizer library supplied with Blender. The script exports lighter hardware first, then builds the full editable scene. The script runs `Paint/atlas.py` followed by `Paint/wrap.py` on the fresh export. The second pass maps the roof and the base of the boom on both detail levels. This rewrites the model export, so keep hand edits to generated files separately.
 
 ```powershell
 .\Build-Airframe.ps1 -BlenderPath 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -Preview
 ```
 
-Open `LittleOwl.blend` and play frames 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“961 at 60 fps. The scene previews startup, rotors and controls. Optional stores are in the Outliner. The plugin drives the in-game displays and squad animations. The included maps work as supplied. Some optional artwork generators use Pillow, NumPy and Windows fonts.
+Open `LittleOwl.blend` and play frames 1 through 961 at 60 fps. The scene previews startup, rotors and controls. Optional stores are in the Outliner. The plugin drives the in-game displays and squad animations. The included maps work as supplied. Some optional artwork generators use Pillow, NumPy and Windows fonts.
 
 To preview the heavy guns, pass `--gau19` after Blender's `--` separator when running `Model/build.py`. The views `gau19`, `gau19side`, `gau19fit` and `gau19nose` show the installation. Both gun sets are included in the normal export. Run `python Model/rotary_icon.py` with Pillow to regenerate the two transparent side profiles.
 

@@ -6,7 +6,7 @@ def export_game():
     out=WR/'Baked';out.mkdir(exist_ok=True)
     C.view_layer.update()
     dg=C.evaluated_depsgraph_get()
-    allmeshes={}; pivots={}
+    allmeshes={}; pivots={}; profiles=[]
     def basispos(p):return (-p[0],p[2]-1.23,-p[1])
     def basisdir(p):return (-p[0],p[2],-p[1])
     def makegroup(key,piv):
@@ -81,9 +81,12 @@ def export_game():
                    'GA flange','GA fairing','GA brace','GA motor','GA end bell','GA socket','GA link case',
                    'GA spindle','GA trunnion','GA shoulder','GA barrel','GA oxide','GA triangular carrier',
                    'GA vented bell','GA crown','GA bore')
+        start=len(group[2][m])//3
         for tri in me.loop_triangles:
             i,j,k=tri.loops
             addtri(group,m,loops[i],loops[k],loops[j],keep)
+        if key in trim_groups:
+            profiles.append((key,m,o.name.split('.')[0],start,len(group[2][m])//3))
         obj.to_mesh_clear()
     for key,me in HULLS.items():
         group=makegroup(key,(0,0,0))
@@ -101,6 +104,7 @@ def export_game():
                 a=rad(-22+43*j/16)
                 p.append(vadd(group,(i*sin(a),0,i*cos(a)-y0,0,1,0,j/16,i/4.15)))
             addtri(group,'Sweep',p[0],p[2],p[1],True);addtri(group,'Sweep',p[0],p[3],p[2],True)
+    (out/('profiles.json' if trim_pass else 'full-profiles.json')).write_text(json.dumps(profiles))
     group=makegroup('TailSweep',(0,0,0))
     for k in range(4):
         for l in range(20):

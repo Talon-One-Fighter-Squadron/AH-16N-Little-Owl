@@ -284,6 +284,7 @@ public static partial class LB {
     }
     public static void Prepare(){
         StartProject();ReadMeshes();Configure();PrefabNodes();Structure();Propulsion();Skids();Instruments();Schematic();Payload();Loadouts();
+        DistantView();
         def.unitPrefab=SaveModel(root.gameObject,"Aircraft",key);
         EditorUtility.SetDirty(def);EditorUtility.SetDirty(cfg);AssetDatabase.SaveAssets();
         Obj.DestroyImmediate(root.gameObject);

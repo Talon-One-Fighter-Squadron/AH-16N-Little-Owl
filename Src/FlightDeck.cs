@@ -58,6 +58,7 @@ namespace AH16N {
             ready=LinkGauges()&&auxFace&&pfdFace&&systemFace&&radioFace&&shaft&&engine;
             if(!ready)LittleOwl.Log.LogWarning("Flight deck hierarchy incomplete. Check for old AH-16N bundles.");
             LinkStructure();LinkRotors();FitCassettes();ConnectSensors();FindHelmet();LinkEdges();LinkShoes();nodes.Clear();
+            FitFlightSound();
         }
         void OnDestroy(){if(a)a.onSetPhysicsLod-=SecureMounts;ReleasePanelGlass();FreeShoes();ReleaseEdges();ReleaseHelmet();DisconnectSensors();tailDisc?.Dispose();if(tornAlloy)Destroy(tornAlloy);foreach(var mesh in fractures)if(mesh)Destroy(mesh);pfd?.Dispose();sys?.Dispose();hover?.Dispose();radio?.Dispose();aux?.Dispose();}
         void Lamp(int i,bool active,bool force=false){
@@ -70,6 +71,16 @@ namespace AH16N {
         }
         static readonly System.Reflection.FieldInfo fire=AccessTools.Field(typeof(FuelTank),"onFire");
         static readonly System.Reflection.FieldInfo optic=AccessTools.Field(typeof(TargetCam),"cam");
+        // Read live values without a reflection call every frame or boxing the
+        // warning flag. Retain the old path if a game update changes the type.
+        static AccessTools.FieldRef<T,F> FastField<T,F>(System.Reflection.FieldInfo field) where T:class{
+            if(field?.FieldType!=typeof(F))return null;
+            try{return AccessTools.FieldRefAccess<T,F>(field.Name);}
+            catch(Exception){return null;}
+        }
+        static readonly AccessTools.FieldRef<TargetCam,Camera> readLens=FastField<TargetCam,Camera>(optic);
+        static readonly AccessTools.FieldRef<FuelTank,bool> readFire=FastField<FuelTank,bool>(fire);
+        Camera CurrentLens=>!sight?null:readLens!=null?readLens(sight):optic?.GetValue(sight) as Camera;
         void ControlMotion(float dt){
             var c=a.GetInputs();if(c==null)return;
             pedal=Mathf.Lerp(pedal,Mathf.Clamp(c.yaw,-1,1),1-Mathf.Exp(-dt*16));
@@ -78,7 +89,8 @@ namespace AH16N {
             leftSeat?.Pose();rightSeat?.Pose();
             if(!gimbal||!ball)return;
             var goal=Vector3.forward;
-            if(sight&&optic?.GetValue(sight) is Camera lens&&lens&&lens.isActiveAndEnabled)
+            var lens=CurrentLens;
+            if(lens&&lens.isActiveAndEnabled)
                 goal=a.transform.InverseTransformDirection(lens.transform.forward);
             float yaw=Mathf.Clamp(Mathf.Atan2(goal.x,goal.z)*Mathf.Rad2Deg,-142,142);
             float pitch=Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(goal.y,-1,1))*Mathf.Rad2Deg,-19,92);
@@ -88,12 +100,14 @@ namespace AH16N {
             ball.localRotation=Quaternion.AngleAxis(el,Vector3.right);
         }
         void OnDisable(){
+            QuietFlightSound();
             ResetShoes();
             if(hooked||visorLive)StopHelmet();
         }
         void LateUpdate(){
             if(!ready||!a||!a.rb){FinishLighting();ResetShoes();if(visorLive)StopHelmet();return;}
             ShoeFrame();HandleHelmet();
+            UpdateFlightSound();
             float dt=Mathf.Min(.1f,Time.deltaTime);
             ReleaseWreck();
             if(dispenser&&!a.disabled)LiveCassettes(dispenser);
@@ -117,7 +131,7 @@ namespace AH16N {
                 Backlight(0);
                 if(wasOn){
                     foreach(var page in new[]{pfd,aux,sys,radio,hover}){page.Clear();page.Flush();}
-                    radioMode=-1;groundDrawn=false;
+                    radioMode=-1;groundDrawn=systemsDrawn=false;
                     for(int i=0;i<4;i++)Lamp(i,false);
                 }
                 wasOn=false;return;
@@ -133,27 +147,27 @@ namespace AH16N {
             float fuel=Mathf.Clamp01(a.GetFuelLevel());
             Lamp(0,test||rotor<431);
             Lamp(1,test||fuel<.16f);
-            Lamp(2,test||(tank&&(fire?.GetValue(tank) as bool?==true)));
+            Lamp(2,test||(tank&&(readFire!=null?readFire(tank):fire?.GetValue(tank) as bool?==true)));
             Lamp(3,test||mastOff||engineOff||mastPart.hitPoints<55f||enginePart.hitPoints<45f);
             bool full=t<1.6f||Time.time>=refreshSlow||pendingBoot||lastMode!=a.gearDeployed;
             lastMode=a.gearDeployed;pendingBoot=t<1.6f;
-            bool redrawPrimary=true,redrawAux=true,redrawGround=true;
+            bool redrawPrimary=true,redrawAux=true,redrawGround=true,redrawSystems=true;
             if(full)refreshSlow=Time.time+.115f;
             if(t<1.6f){
-                groundDrawn=false;
+                groundDrawn=systemsDrawn=false;
                 plot?.Invalidate();
                 pfd.Clear();aux.Clear();sys.Clear();hover.Clear();
                 Boot(pfd,"PRIMARY",t);Boot(aux,"NAVIGATION",t);
                 Boot(sys,"SYSTEMS",t);Boot(hover,"GROUND TRACK",t);
             }else{
                 redrawPrimary=DisplayPair(out redrawAux);
-                if(full){Systems(rotor,fuel,engineOff);redrawGround=LandingPage();}
+                if(full){redrawSystems=Systems(rotor,fuel,engineOff);redrawGround=LandingPage();}
             }
             if(redrawPrimary)pfd.Flush();else pfd.BindSurface();
             if(redrawAux)aux.Flush();else aux.BindSurface();
             UpdateRelay();
             if(full){
-                sys.Flush();
+                if(redrawSystems)sys.Flush();else sys.BindSurface();
                 // Brightness is a property on the renderer. The radio texture
                 // itself only changes when one of these two indicators does.
                 int mode=(a.gearDeployed?1:0)|(a.flightAssist?2:0);
@@ -225,24 +239,38 @@ namespace AH16N {
             page.Right(264,349,rate,climb< -7?amber:white,27);
             page.Right(466,350,a.gearDeployed?"LAND":"FLIGHT",a.gearDeployed?amber:green,25);
         }
-        void Systems(float rpm,float fuel,bool engineOff){
+        bool systemsDrawn;
+        ((string,int,bool) kw,(string,int,bool) tq,(string,int,bool) bat,(string,int,bool) fuel,int rpm,bool slow) lastSystems;
+        static (string,int,bool) SystemRow(string text,float fill,bool caution=false)=>
+            (text,R(279*Mathf.Clamp01(fill)),caution);
+        bool Systems(float rpm,float fuel,bool engineOff){
             float kw=engineOff?0:Mathf.Max(0,engine.GetPower()*.001f);
             float torque=shaft?Mathf.Max(0,shaft.GetTorque()):0;
+            float charge=power?power.GetCharge():0;
+            // Compare the actual screen values, including bar widths and colors.
+            // A threshold crossing can matter even if the digits don't change.
+            var frame=(kw:SystemRow(Digits(R(kw)),kw/423,kw>423),
+                tq:SystemRow(Digits(R(torque/95)),torque/9500,torque>9500),
+                bat:SystemRow(Digits(R(charge*100)),charge),
+                fuel:SystemRow(a.GetFuelQuantity().ToString("0.0",System.Globalization.CultureInfo.InvariantCulture),fuel,fuel<.16f),
+                rpm:R(rpm),slow:rpm<431);
+            if(systemsDrawn&&lastSystems==frame)return false;
+            systemsDrawn=true;lastSystems=frame;
             sys.ClearOutsideRows(0,44);
             sys.Rect(0,0,300,44,steel);sys.Mid(150,10,"SYSTEMS",ice,24);
-            Row(57,"PWR KW",kw/423,R(kw),kw>423?amber:green);
-            Row(117,"TQ %",torque/9500,R(torque/95),torque>9500?amber:green);
-            float charge=power?power.GetCharge():0;
-            Row(177,"BAT %",charge,R(charge*100),green);
-            Row(237,"FUEL KG",fuel,a.GetFuelQuantity().ToString("0.0",System.Globalization.CultureInfo.InvariantCulture),fuel<.16f?amber:green);
+            Row(57,"PWR KW",frame.kw);
+            Row(117,"TQ %",frame.tq);
+            Row(177,"BAT %",frame.bat);
+            Row(237,"FUEL KG",frame.fuel);
             sys.Text(11,308,"ROTOR",ice,22);
-            sys.Right(290,304,R(rpm)+" RPM",rpm<431?amber:white,26);
+            sys.Right(290,304,Digits(frame.rpm)+" RPM",frame.slow?amber:white,26);
+            return true;
         }
-        void Row(int y,string label,float u,int number,Color32 col)=>Row(y,label,u,Digits(number),col);
-        void Row(int y,string label,float u,string number,Color32 col){
-            sys.Text(11,y+5,label,white,23);sys.Right(290,y,number,col,32);
+        void Row(int y,string label,(string number,int width,bool caution) row){
+            var col=row.caution?amber:green;
+            sys.Text(11,y+5,label,white,23);sys.Right(290,y,row.number,col,32);
             sys.Rect(11,y+39,279,7,steel);
-            sys.Rect(11,y+39,R(279*Mathf.Clamp01(u)),7,col);
+            sys.Rect(11,y+39,row.width,7,col);
             for(int i=1;i<5;i++)sys.Rect(11+56*i,y+39,2,7,black);
         }
     }

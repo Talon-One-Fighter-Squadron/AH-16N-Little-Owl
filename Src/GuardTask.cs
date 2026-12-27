@@ -70,6 +70,7 @@ namespace AH16N {
         void TakePost(){
             if(onPost||!unit||!person.Root)return;
             onPost=true;postedAt=Time.time;
+            GroupContact();
             facing=guard;start=stop=end;
             nextStep=Time.time+Max(1.25f,beat[seat]);
             scanOffset=seat*1.71f;
@@ -79,7 +80,7 @@ namespace AH16N {
         void OnLoss(){
             FadeExposure();
             if(footMark)footMark.enabled=false;
-            victim=null;
+            victim=null;ForgetAssignment();
         }
         // Native optical scans still decide who sees whom, including LOS,
         // range, and scan cadence. Never seed the enemy HQ with a contact.
@@ -101,7 +102,7 @@ namespace AH16N {
             unit.ModifyVisibility(extra-exposure);
             exposure=extra;
         }
-        void OnDisable()=>FadeExposure();
+        void OnDisable(){batch?.Remove(this);FadeExposure();ForgetAssignment();}
         static Q FlatHeading(V direction,Q fallback){
             direction.y=0;
             return direction.sqrMagnitude<.00001f?fallback:Q.LookRotation(direction,V.up);
@@ -138,16 +139,44 @@ namespace AH16N {
             nextStep=Time.time+span+9.63f+6.7f*Abs(Sin(stepCount*.729f+seat*4.724f));
             return true;
         }
+        // Give quiet posts independent clocks. A long frame no longer puts
+        // every distant guard on the same deadline for the next breathing pose.
+        static int idleSequence;
+        readonly float phaseOffset=(unchecked(++idleSequence*2531)&4095)/4096f;
+        float nextIdlePose,priorInterval;
+        bool Due(float now){
+            float interval=person.IdleInterval(seat);
+            if(interval==0){priorInterval=0;return true;}
+            if(priorInterval==interval&&now<nextIdlePose&&nextIdlePose-now<=interval)return false;
+            priorInterval=interval;
+            nextIdlePose=now+interval-Repeat(now+phaseOffset*interval,interval);
+            return true;
+        }
+        // Guard breathing and weight shift depend on time and seat only.
+        // All terrain fitting and simulation stay local to the unit.
+        static readonly V[] shifts=new V[8];
+        static readonly int[] shiftFrames=new int[8];
+        static V ReadyShift(int index,float now,float phase){
+            int frame=Time.frameCount;
+            if(shiftFrames[index]!=frame){
+                float breath=Sin(now*(1.498f+index*.049f)+phase);
+                float shift=Sin(now*.778f+phase)*Sin(now*.346f+index);
+                shifts[index]=new V(.018f*shift,Lerp(.706f,(index&1)==1?.422f:.412f,1)+.005f*breath,.015f*shift);
+                shiftFrames[index]=frame;
+            }
+            return shifts[index];
+        }
         void Guard(float dt){
             if(detail==null)return;
             dt=Min(dt,.1f);
             float now=Time.time;
-            if(unit.IsServer)Exposure(now);
+            bool server=unit.IsServer;
+            if(server)Exposure(now);
             if(abortAt>=0){Brace(dt);return;}
             if(returning){
-                victim=null;
+                victim=null;ForgetAssignment();
                 if(!moving&&draw<.001f&&now>=waitAfterShot){Approach(dt);return;}
-            }else if(unit.IsServer)Review(now);
+            }else if(server)Review(now);
             // Small staggered movements around the circle, never pursuit.
             if(cleared&&!returning&&!moving&&draw<.001f&&!victim&&now>=nextStep){
                 var outwards=guard*Q.Euler(0,Sin(scanOffset+stepCount*2.25f)*14,0);
@@ -156,6 +185,14 @@ namespace AH16N {
                 if(occupied>=2)nextStep=now+.56f+Repeat(seat*.23f,.55f);
                 else if(!StepTo(outwards,false))nextStep=now+8;
             }
+            // Simulation, sight checks, movement and every launch keep their normal cadence.
+            // Only subpixel breathing and glances at settled posts may be throttled.
+            bool resting=!moving&&!returning&&!victim&&cleared&&draw==0&&shock==0&&now>waitAfterShot&&
+               now-postedAt>1.2f&&fixedMark;
+            if(resting){
+                if(!Due(now))return;
+                if(QuickPost(now))return;
+            }else priorInterval=0;
             float size=Rider.Size(seat);
             float kneel=1,steps=0,pace=0,lift=floorLift;
             Q slope=restPlane;
@@ -199,10 +236,28 @@ namespace AH16N {
                 offset=hips-V.up*Lerp(.706f,h0,kneel)};
             if(moving)SetFeet(ref move);
             Present(ref move,dt);
-            person.Pose(move);
+            if(resting)person.Posture(in move);
+            else person.Pose(move);
             person.Render();
             Footing(ground,facing,kneel,pace,seat);
-            if(!returning&&unit.IsServer)TryLaunch(now);
+            if(!returning&&server)TryLaunch(now);
+        }
+        bool QuickPost(float now){
+            if(!person.Uniform)return false;
+            // No target, motion, recovery, launcher, or contact changes.
+            // The guard/visibility logic above has already run at full speed.
+            var hips=ReadyShift(seat,now,scanOffset);
+            var size=Rider.Size(seat);
+            var ground=transform.position-.645f*V.up;
+            person.Place(ground+V.up*floorLift+size*(restPlane*hips),restPlane,size);
+            var move=new Rider.Move{idx=seat,now=now,reach=1,hang=1,release=1,kneel=1,patrol=1,
+                vertical=Q.Inverse(restPlane)*V.up,soleNormalL=leftAnkle,soleNormalR=rightAnkle,
+                offset=hips-V.up*Lerp(.706f,(seat&1)==1?.422f:.412f,1)};
+            if(lastAim.sqrMagnitude>.5f)move.sight=Q.Inverse(person.Root.rotation)*lastAim;
+            settled=0;
+            person.Posture(in move);
+            person.Render();
+            return true;
         }
     }
 }

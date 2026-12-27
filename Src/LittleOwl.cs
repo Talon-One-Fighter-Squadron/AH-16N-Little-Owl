@@ -7,7 +7,7 @@ using UnityEngine;
 using NuclearOption.PhysicalHUD;
 
 namespace AH16N {
-    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.8.42")]
+    [BepInPlugin(Id,"AH-16N Little Owl • Flight deck","1.0.8.53")]
     [BepInDependency("com.nikkorap.blueprinter",BepInDependency.DependencyFlags.SoftDependency)]
     public sealed partial class LittleOwl:BaseUnityPlugin {
         const string Id="local.littleowl.flightdeck";
@@ -34,6 +34,7 @@ namespace AH16N {
                     new AcceptableValueRange<int>(0,70)));
             patches=new Harmony(Id);
             TerrainVoice.Install(patches);
+            GauDrive.PatchReports(patches);
             gauAssist=Config.Bind("Handling","Gau19AimAssist",true,
                 "Use damped Brawler tracking for the fixed GAU-19s on a selected target. Fades inside 500 m and disengages at 300 m. Turn off for manual aiming.");
             Patch(typeof(ControlsFilter),"GetAim",nameof(GunSolution),true);
@@ -87,8 +88,11 @@ namespace AH16N {
         void OnDestroy(){
             UnitRegistry.onUnitDisabled-=PilotRemoved;
             ForgetPilots();patches?.UnpatchSelf();BasketArt.Release();Hydra.Release();StingerArt.Release();
+            Rider.ReleaseUniform();
+            Sentry.ClearCoordination();
             JavelinHands.Release();JavelinArt.Release();JavelinRoundArt.Release();JavelinPuff.Release();
             Transport.ReleaseRadio();
+            OwlAudio.Release();
         }
         void Patch(Type type,string method,string callback,bool after=false){
             var target=AccessTools.Method(type,method);

@@ -169,9 +169,11 @@ namespace AH16N {
                 var skin=Surface(shell[i],root);
                 var tips=Surface(load.Prepare(i,rounds[i].full),root);
                 load.tips[i]=tips.gameObject;
-                levels[i]=new LOD(i==0?.095f:.0025f,new Renderer[]{skin,tips});
+                levels[i]=new LOD(i==0?.48f:.0025f,new Renderer[]{skin,tips});
             }
             group.SetLODs(levels);group.RecalculateBounds();
+            levels[1].screenRelativeTransitionHeight=.04f*group.size/16.55114f;
+            group.SetLODs(levels);
             return root;
         }
         internal static void Ammo(Transform root,int amount){

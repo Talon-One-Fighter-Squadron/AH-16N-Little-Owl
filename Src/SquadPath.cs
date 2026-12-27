@@ -111,6 +111,7 @@ namespace AH16N {
                 gate,seat<3||seat==7?-1:1);
             if(!moving&&route==null)return false;
             pickup=plane;returning=true;called=Time.time;victim=null;settled=0;
+            batch?.Remove(this);
             startedReturn=false;
             return true;
         }

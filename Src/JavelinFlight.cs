@@ -27,6 +27,7 @@ namespace AH16N {
             try{
                 if(!shot.TryGetComponent(out JavelinFlight flight))flight=shot.gameObject.AddComponent<JavelinFlight>();
                 flight.Bind(shot,origin,forward,range);
+                flight.TrackTeam(owner,target);
                 JavelinPuff.Emit(person.TubeRear,origin,forward);
             }catch(System.Exception ex){
                 LittleOwl.Log.LogWarning("Owl squad launch presentation: "+ex.Message);
@@ -93,8 +94,17 @@ namespace AH16N {
             }
             if(skin.gameObject.activeSelf!=stock.enabled)skin.gameObject.SetActive(stock.enabled);
         }
+        Unit coveredTarget;
+        void TrackTeam(Unit owner,Unit target){
+            coveredTarget=target;
+            Sentry.RegisterFlight(owner,target,carrier);
+        }
         void OnDisable()=>Restore();
         void Restore(){
+            if(!ReferenceEquals(coveredTarget,null)){
+                Sentry.EndFlight(coveredTarget,carrier);
+                coveredTarget=null;
+            }
             if(!active)return;
             active=departing=false;
             if(core)core.gameObject.SetActive(false);

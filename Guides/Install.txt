@@ -1,4 +1,4 @@
-AH-16N Little Owl   /   v1.0.8.42
+AH-16N Little Owl   /   v1.0.8.53
 Nuclear Option 0.35   /   Windows x64   /   single-player
 
 Exit Nuclear Option. Back up the previous Little Owl folder outside
@@ -6,8 +6,12 @@ BepInEx. Replace BOTH the blueprint and LittleOwl.dll. The aircraft
 file retains its 1.0.6 name for compatibility. To roll back, close
 the game, remove the updated folder and restore your saved folder.
 
-Use AH-16N-Little-Owl-v1.0.8.42.zip from the release assets.
+Use AH-16N-Little-Owl-v1.0.8.53.zip from the release assets.
 See Pilot notes.txt for gun assist, squad resupply and rescue.
+
+This is the standalone helicopter with its eight-person squad. Ground
+Zero already includes Little Owl. If you use Ground Zero, keep its
+combined package and skip this ZIP. Install only one edition at a time.
 
 INSTALL
 

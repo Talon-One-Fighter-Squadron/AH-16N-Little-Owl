@@ -199,6 +199,19 @@ public static partial class LB {
         var keel=Section("Keel",root,new V(0,-.611f,.413f));
         Zone("Keel",keel,root,new V(0,-.59f,.448f),34,.028f,20700,18500,13,-9);
         Zone("Nose",cock,root,new V(0,.013f,1.01f),165,.069f,64400,62400,15,-12);
+        // Use the aircraft's native mutually exclusive renderer sets. The moving
+        // needles, pages and controls are shared across both views.
+        var interior=ArtOn(cock,"PilotPanel");
+        interior.enabled=false;
+        var shell=draws["Nose"];
+        var exterior=shell.GetComponentsInChildren<MeshRenderer>(true);
+        using(var view=new Edit(ac)){
+            view.A("cockpitRenderers",interior);
+            view.A("exteriorRenderers",exterior);
+        }
+        using(var zone=new Edit(zones["Nose"])){
+            zone.A("damageMaterial.renderers",shell,interior);
+        }
         Tie("Nose","Keel",new V(0,-.461f,1.224f),12800,9900);
         Zone("Gimbal",nose,cock,new V(0,-.714f,1.84f),14,.016f,6200,4150,7,0);
         ball=ArtOn(draws["Gimbal"].transform,"OpticalBall").transform;

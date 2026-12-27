@@ -1,7 +1,23 @@
 AH-16N LITTLE OWL
 Pilot notes for Nuclear Option 0.35
 
-v1.0.8.42
+v1.0.8.53
+
+STANDALONE LITTLE OWL
+This edition carries the Owl's own eight-person squad. Install the
+separate combined Ground Zero edition instead if you want to deploy
+infantry from other vehicles. Both editions use the same aircraft ID.
+
+ANTI-TANK TEAM
+Gunners favor separate vehicles when several targets are available.
+A gunner can still cover the same threat as a teammate. Once a friendly
+Owl missile is on the way, the other anti-tank gunners wait for that
+shot to resolve before firing again at the same target.
+
+AUDIO
+Listen for the turbine winding down after shutdown. The rotor mix
+changes between cockpit and external views. Both rotary gun types
+have motor and firing sounds, and the rescue hoist has winch audio.
 
 LOW FLIGHT
 The Little Owl no longer plays the spoken "Pull up" warning, even on

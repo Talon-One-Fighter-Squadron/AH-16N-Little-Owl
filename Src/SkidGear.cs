@@ -288,7 +288,10 @@ namespace AH16N {
             ReleaseScrape();
             if(!grind){
                 grind=LandingVoice("Alloy slide",true);grind.clip=a.scrapeSound;
+                var slide=OwlAudio.Get("Slide");
+                if(slide)grind.clip=slide;
                 knock=LandingVoice("Alloy contact",false);
+                knock.clip=OwlAudio.Get("Contact");
             }
             float drift=0,sink=0;bool touched=false,loaded=false;
             int rails=0;
@@ -315,8 +318,7 @@ namespace AH16N {
             if(touched&&!onShoe&&now-quietSince>.17f&&now-previousClang>.52f){
                 float speed=Max(wasFalling,sink);
                 if(speed>.21f){
-                    if(!bump)bump=AlloyImpact();
-                    knock.clip=bump;
+                    if(!knock.clip)knock.clip=bump=AlloyImpact();
                     knock.pitch=1.02f-.075f*Clamp01(speed*.25f);
                     knock.volume=.25f+.65f*InverseLerp(.2f,3.4f,speed);
                     knock.Play();previousClang=now;

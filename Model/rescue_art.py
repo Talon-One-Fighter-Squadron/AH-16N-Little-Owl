@@ -45,6 +45,7 @@ for name,(rgb,metal,rough) in swatches.items():
 group=0
 X,Y,Z=V((1,0,0)),V((0,1,0)),V((0,0,1))
 def shape(n,v,f,mat,smooth=0,bevel=0,far=True):
+    if bevel<.0025 and n!='Bent gusset flange':bevel=0
     me=bpy.data.meshes.new(n)
     me.from_pydata(v,[],f)
     me.update()
@@ -63,7 +64,7 @@ def shape(n,v,f,mat,smooth=0,bevel=0,far=True):
     parts[group].append((ob,mat,False))
     if bevel:
         b=ob.modifiers.new('Break edges','BEVEL')
-        b.width=bevel;b.segments=4 if bevel>.018 else 2 if bevel>.0049 else 1
+        b.width=bevel;b.segments=3 if bevel>.018 else 2 if bevel>.009 else 1
         b.limit_method='ANGLE';b.harden_normals=True
         t=ob.modifiers.new('Tangent faces','WEIGHTED_NORMAL')
         t.keep_sharp=True
@@ -94,13 +95,30 @@ def ring(p,axis,r,k):
     u=Z.rotation_difference(V(axis).normalized())
     return [V(p)+u@V((r*cos(i*2*pi/k),r*sin(i*2*pi/k),0)) for i in range(k)]
 def rod(n,a,b,r,mat='stainless',k=10,far=True):
+    # Match cross-section density to the fitting size.
+    k=min(k,6 if r<.012 else 8 if r<.025 else 10 if r<.04 else 14)
     d=V(b)-V(a)
     loft(n,[ring(p,d,r,k) for p in (a,b)],mat,far=far)
 def lathe(n,start,d,steps,mat,k=16,far=True):
+    k=min(k,16 if max(r for _,r in steps)>.045 else 10)
     direction=V(d).normalized()
     loft(n,[ring(V(start)+direction*length,direction,r,k) for length,r in steps],mat,far=far)
 def path(n,pts,r,mat,k=8,loop=False,far=True):
     rows=[];pts=list(map(V,pts))
+    k=min(k,4 if r<.004 else 6 if r<.012 else 8)
+    # Simplify the rail along its length. Retain the bends and lowered entries.
+    def simplify(a,b):
+        if b-a==1:return pts[a:b]
+        d=pts[b]-pts[a]
+        error,i=max(((pts[i]-pts[a]).cross(d).length/d.length,i) for i in range(a+1,b))
+        if error<.0015:return pts[a:a+1]
+        return simplify(a,i)+simplify(i,b)
+    if n in {'Rolled lip','Lattice upper rail','Tubular keel','Seam wire'}:
+        end=len(pts)
+        pts.append(pts[0])
+        pts=simplify(0,end//2)+simplify(end//2,end)
+    elif n=='Diamond lay':
+        pts=simplify(0,len(pts)-1)+pts[-1:]
     for i,p in enumerate(pts):
         t=(pts[(i+1)%len(pts)]-pts[i-1] if loop else pts[min(i+1,len(pts)-1)]-pts[max(0,i-1)]).normalized()
         if i==0: u=t.orthogonal().normalized()
@@ -113,7 +131,7 @@ def smoothpath(n,pts,r,mat,k=8,far=True):
     for a,p,b in zip(pts[:-2],pts[1:-1],pts[2:]):
         d=min((a-p).length*.47,(b-p).length*.47,r*4.5)
         u=p+(a-p).normalized()*d;v=p+(b-p).normalized()*d
-        points+=[u.lerp(p,t).lerp(p.lerp(v,t),t) for t in (0,.25,.5,.75,1)]
+        points+=[u.lerp(p,t).lerp(p.lerp(v,t),t) for t in (0,.333,.667,1)]
     path(n,points+pts[-1:],r,mat,k,False,far)
 def bolt(p,axis,r=.008):
     p=V(p);d=V(axis)
@@ -156,11 +174,11 @@ def cushion(p,w,h,length,name,mat,direction=0,far=True,sleeve=False):
     # intersections at the turn. The end caps use a compressed loft.
     p=V(p)
     rings=[]
-    contour=[(-.5,.94),(-.5,.985),(-.4,1),(.4,1),(.5,.985),(.5,.94)] if sleeve else [(-.5,.7),(-.488,.85),(-.466,.962),(-.412,1),(.412,1),(.466,.962),(.488,.85),(.5,.7)]
+    contour=[(-.5,.94),(-.4,1),(.4,1),(.5,.94)] if sleeve else [(-.5,.7),(-.488,.85),(-.466,.962),(-.412,1),(.412,1),(.466,.962),(.488,.85),(.5,.7)]
     for t,r in contour:
         perimeter=[]
-        for i in range(20):
-            a=i*2*pi/20
+        for i in range(16):
+            a=i*2*pi/16
             u=(abs(cos(a))**.655)*(1 if cos(a)>0 else -1)
             v=(abs(sin(a))**.655)*(1 if sin(a)>0 else -1)
             d=V((r*w*u*.5,t*length,r*h*v*.5))
@@ -485,18 +503,18 @@ def recovery_step():
             x=xb+(i+.5)*dx;z=zb+(j+.5)*dz
             def oblong(radius,y):
                 return [point(x+s*.0125+radius*cos(t),y,z+radius*sin(t)) for s in (1,-1)
-                        for t in ([k*pi/5-pi*.5 for k in range(6)] if s>0 else [k*pi/5+pi*.5 for k in range(6)])]
+                        for t in ([k*pi/3-pi*.5 for k in range(4)] if s>0 else [k*pi/3+pi*.5 for k in range(4)])]
             def bounds(y):
-                coords=[(.59,-1),(1,-1),(1,-.35),(1,.35),(1,1),(.59,1),(-.59,1),(-1,1),(-1,.35),(-1,-.35),(-1,-1),(-.59,-1)]
+                coords=[(.59,-1),(1,-1),(1,1),(.59,1),(-.59,1),(-1,1),(-1,-1),(-.59,-1)]
                 return [point(x+u*dx*.5,y,z+v*dz*.5) for u,v in coords]
             rings=[bounds(-.393),oblong(.011,-.393),oblong(.0095,-.392),oblong(.008,-.3935),oblong(.008,-.404),bounds(-.404)]
             for a,b in zip(rings,rings[1:]):
-                for k in range(12):
-                    m=(k+1)%12
+                for k in range(8):
+                    m=(k+1)%8
                     faces.append((a[k],b[k],b[m],a[m]))
-            for k in range(12):
-                if (i==cols-1 and k in (1,2,3)) or (i==0 and k in (7,8,9)) or (j==0 and k in (0,10,11)) or (j==rows-1 and k in (4,5,6)):
-                    m=(k+1)%12
+            for k in range(8):
+                if (i==cols-1 and k==1) or (i==0 and k==5) or (j==0 and k in (0,6,7)) or (j==rows-1 and k in (2,3,4)):
+                    m=(k+1)%8
                     faces.append((rings[0][k],rings[0][m],rings[-1][m],rings[-1][k]))
     shape('Perforated footplate',pts,faces,'seat',far=False)
     reduced[group].append(('Distant tread',[[at(x,y,z) for x,z in ((xb,zb),(xe,zb),(xe,ze),(xb,ze))] for y in (-.404,-.393)],'graphite',False,False))
@@ -581,7 +599,7 @@ def evaluated(index):
         if name in ('Flotation cinch','Reflective strip','Foam cell'):
             count=8
         sec=sections
-        if loop and len(sec)>44:sec=sec[::3]
+        if loop and len(sec)>44:sec=sec[::2]
         elif name in ('Flotation cinch','Reflective strip','Foam cell'):sec=[sec[0],sec[-1]]
         elif len(sec)>10:sec=sec[::3]+([sec[-1]] if (len(sec)-1)%3 else [])
         low=[[a[round(i*len(a)/count)%len(a)] for i in range(count)] for a in sec]

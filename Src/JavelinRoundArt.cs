@@ -144,18 +144,18 @@ namespace AH16N {
         // enamel and shaded recesses. Spare pixels pad every tile for mips.
         enum Tone {Case,Vane,Edge,Steel,Rim,Dome,Soot,Cap,Joint}
         const int W=512,H=256;
-        static Texture2D Page(Color32[] colors,bool linear){
-            var t=new Texture2D(W,H,TextureFormat.RGBA32,true,linear){
+        static Texture2D Page(bool linear){
+            return new Texture2D(W,H,TextureFormat.RGBA32,true,linear){
                 name=linear?"Owl round finish mask":"Owl round paint",hideFlags=HideFlags.HideAndDontSave,
                 filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Clamp,anisoLevel=4
             };
-            t.SetPixels32(colors);t.Apply(true,true);return t;
         }
         static void Atlas(){
             int[] rgb={0x43463b,0x343738,0x676962,0x8f9086,0x9a8962,0x222e34,0x191b1b,0xbcb8a5,0x292d2b};
             int[] gloss={101,104,131,153,110,231,39,89,76};
             byte[] metal={43,65,101,169,139,110,3,19,83};
-            var color=new Color32[W*H];var rough=new Color32[W*H];
+            paint=Page(false);surface=Page(true);
+            var color=paint.GetPixelData<Color32>(0);var rough=surface.GetPixelData<Color32>(0);
             uint noise=0x5489ac;
             for(int y=0;y<H;y++)for(int x=0;x<W;x++){
                 int k=y<192?0:1+x/64;
@@ -184,15 +184,20 @@ namespace AH16N {
                 color[i]=new Color32(Channel(c>>16),Channel(c>>8),Channel(c),255);
                 rough[i]=new Color32(metal[k],(byte)occlusion,0,(byte)Clamp(gloss[k]+speck,0,255));
             }
-            paint=Page(color,false);surface=Page(rough,true);
+            paint.Apply(true,true);surface.Apply(true,true);
         }
 
         sealed class Form {
-            internal readonly List<V> p=new List<V>(5400),n=new List<V>(5400);
-            internal readonly List<UV> uv=new List<UV>(5400);
-            internal readonly List<int> indices=new List<int>(13200);
+            internal readonly List<V> p,n;
+            internal readonly List<UV> uv;
+            internal readonly List<int> indices;
             readonly bool near;
-            internal Form(bool near){this.near=near;}
+            internal Form(bool near){
+                this.near=near;
+                int size=near?3360:288;
+                p=new List<V>(size);n=new List<V>(size);uv=new List<UV>(size);
+                indices=new List<int>(near?8304:576);
+            }
             internal void Clear(){p.Clear();n.Clear();uv.Clear();indices.Clear();}
             internal Mesh Finish(string label){
                 var m=new Mesh{name=label,hideFlags=HideFlags.HideAndDontSave};
@@ -207,7 +212,7 @@ namespace AH16N {
             void Tri(int a,int b,int c){indices.Add(a);indices.Add(b);indices.Add(c);}
             // Sweep each section independently to preserve crisp edge breaks.
             void Ring(Tone tone,float z,float r,float end,float radius,float a0=0,float a1=0){
-                int count=near?32:10;
+                int count=near?32:8;
                 float dr=radius-r,dz=end-z;
                 for(int i=0;i<=count;i++){
                     float v=(float)i/count,a=i==count?0:2*PI*v;
@@ -290,7 +295,7 @@ namespace AH16N {
                 Ring(Tone.Edge,.482f,.061f,.491f,.058f);
                 Ring(Tone.Steel,.491f,.058f,.495f,.055f);
                 const float pole=.495f,R=Tip-pole;
-                int arcs=near?10:4;
+                int arcs=near?10:3;
                 for(int i=0;i<arcs;i++){
                     float a=i*(PI*.5f/arcs),b=(i+1)*(PI*.5f/arcs);
                     Ring(Tone.Dome,pole+R*Sin(a),R*Cos(a),pole+R*Sin(b),i==arcs-1?0:R*Cos(b),a,b);

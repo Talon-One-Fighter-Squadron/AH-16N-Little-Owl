@@ -13,7 +13,7 @@ public static partial class LB {
         var cfg=(TextureImporter)AssetImporter.GetAtPath(target);
         cfg.textureType=TextureImporterType.Sprite;cfg.spriteImportMode=SpriteImportMode.Single;
         cfg.spritePixelsPerUnit=100;cfg.mipmapEnabled=true;cfg.wrapMode=TextureWrapMode.Clamp;
-        cfg.alphaIsTransparency=true;cfg.textureCompression=TextureImporterCompression.Uncompressed;
+        cfg.alphaIsTransparency=true;cfg.textureCompression=TextureImporterCompression.CompressedHQ;
         var settings=new TextureImporterSettings();
         cfg.ReadTextureSettings(settings);settings.spriteMeshType=SpriteMeshType.FullRect;cfg.SetTextureSettings(settings);
         if(AssetDatabase.WriteImportSettingsIfDirty(target))AssetDatabase.ImportAsset(target,ImportAssetOptions.ForceSynchronousImport);

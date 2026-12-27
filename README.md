@@ -6,11 +6,19 @@ A $15 million scout, transport and rescue helicopter for **Nuclear Option**. Cho
 
 [Public releases](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases) · [Credits](CREDITS.md)
 
-[Download v1.0.8.42](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.8.42/AH-16N-Little-Owl-v1.0.8.42.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
+[Download v1.0.8.53](https://github.com/Talon-One-Fighter-Squadron/AH-16N-Little-Owl/releases/download/v1.0.8.53/AH-16N-Little-Owl-v1.0.8.53.zip) · [Install](#install) · [Pilot notes](Guides/Pilot%20notes.txt)
+
+**Standalone edition.** This release includes the helicopter and its eight-person squad. [Ground Zero](https://github.com/Talon-One-Fighter-Squadron/Little-Owl-Ground-Zero/releases) already includes the helicopter. Install only one edition.
 
 **Updating?** Close the game and move the old Little Owl folder outside BepInEx. Replace both files, including the blueprint with the 1.0.6 filename.
 
-## New in v1.0.8.42 · Low flight, guns and squad support
+## New in v1.0.8.53
+
+- **Squad fire control** — Anti-tank gunners favor separate targets. Once a friendly Owl gunner launches a missile, the others hold their follow-up shots on that target while the missile is in flight.
+- **Aircraft and weapon audio** — Listen for the turbine starting and winding down, different rotor sounds inside and outside the cockpit, and distinct spin and firing sounds for the 7.62 mm guns and GAU-19s. The rescue winch and water spray have their own sounds.
+- **Rendering** — A lighter airframe and rescue basket reduce geometry. Distant uniforms use simpler meshes. Stationary troops share some animation and rendering work, while each soldier keeps individual hit detection and pickup state.
+
+## v1.0.8.42 · Low flight, guns and squad support
 
 The Little Owl no longer plays the spoken **“Pull up”** callout. Watch the visual terrain warnings during low passes. Other alerts and aircraft keep their usual audio.
 
@@ -106,7 +114,7 @@ Built for **Nuclear Option 0.35** on Windows x64 in single-player. Install both 
 1. In Steam, right-click **Nuclear Option** and choose **Manage → Browse local files**. This opens the folder containing `NuclearOption.exe`.
 2. For a first-time BepInEx setup, extract its ZIP there. Run the game once and close it.
 3. Place `Blueprinter_2.2.1.dll` in `BepInEx\plugins`.
-4. With the game closed, extract **AH-16N-Little-Owl-v1.0.8.42.zip** into the game folder and merge the `BepInEx` folders.
+4. With the game closed, extract **AH-16N-Little-Owl-v1.0.8.53.zip** into the game folder and merge the `BepInEx` folders.
 
 Keep the two aircraft files together.
 

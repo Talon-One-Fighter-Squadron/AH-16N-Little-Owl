@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Q=UnityEngine.Quaternion;
@@ -7,12 +8,15 @@ using M=UnityEngine.Matrix4x4;
 using static UnityEngine.Mathf;
 
 namespace AH16N {
-    // The Ibis passengers are baked together. Reference that Unity mesh directly,
-    // submit its clothing submesh only, and drive the 16 joints with a property
-    // block. No asset is cloned from disk, unpacked or written by this plugin.
+    // The Ibis passengers are baked together. Start on the resident mesh, then
+    // switch to a shared in-memory slice once the matching skin weights and
+    // indices have been validated. All 16 joints stay under the same shader.
     internal sealed partial class Rider {
         public Transform Root {get;private set;}
         readonly Transform seal;
+        // Rider construction runs on the main thread. SetPropertyBlock copies its values.
+        static MaterialPropertyBlock woven;
+        static readonly List<MeshRenderer> collarParts=new List<MeshRenderer>(2);
         readonly Transform[] bones=new Transform[16];
         readonly M[] joints=new M[16];
         readonly MaterialPropertyBlock props=new MaterialPropertyBlock();
@@ -21,7 +25,14 @@ namespace AH16N {
         readonly MeshRenderer uniform;
         readonly SkinnedMeshRenderer preview;
         static readonly int skin=Shader.PropertyToID("_Joints");
-        static readonly string[] uniforms={"_BaseMap","_BumpMap","_MetallicGlossMap","_OcclusionMap"};
+        static readonly int[] uniforms={
+            Shader.PropertyToID("_BaseMap"),Shader.PropertyToID("_BumpMap"),
+            Shader.PropertyToID("_MetallicGlossMap"),Shader.PropertyToID("_OcclusionMap")
+        };
+        static UnityEngine.Object utilityPrefab;
+        static MeshFilter uniformFilter;
+        static MeshRenderer uniformSource;
+        static readonly List<Material> clothMaterials=new List<Material>(3);
         static readonly V[] bind={
             new V(0,.608f,-.063f),new V(0,.709f,-.066f),new V(0,1.216f,-.018f),new V(0,.525f,.291f),
             new V(-.205f,1.108f,-.023f),new V(-.25f,.859f,.052f),new V(-.202f,.746f,.267f),
@@ -44,22 +55,39 @@ namespace AH16N {
             }
             return from;
         }
+        static Mesh ApplyUniform(MaterialPropertyBlock p,MeshFilter filter,MeshRenderer renderer){
+            if(!filter||!renderer)return null;
+            var m=filter.sharedMesh;
+            if(!m||m.vertexCount!=53874||m.subMeshCount!=3||m.GetIndexCount(2)!=170064)return null;
+            renderer.GetSharedMaterials(clothMaterials);
+            var fabric=clothMaterials.Count>=3?clothMaterials[2]:null;
+            clothMaterials.Clear();
+            if(!fabric)return null;
+            foreach(int id in uniforms){
+                if(!fabric.HasProperty(id))return null;
+                var map=fabric.GetTexture(id);if(!map)return null;
+                p.SetTexture(id,map);
+            }
+            return m;
+        }
         static Mesh LiveIbis(MaterialPropertyBlock p){
             if(!Encyclopedia.Lookup.TryGetValue("UtilityHelo1",out var entry)||!entry.unitPrefab)return null;
+            // Reuse the stock mount lookup, but recheck its current mesh and
+            // textures on every new rider in case the model has changed.
+            if(utilityPrefab==entry.unitPrefab){
+                var cached=ApplyUniform(p,uniformFilter,uniformSource);
+                if(cached)return cached;
+            }
             var w=entry.unitPrefab.GetComponentInChildren<WeaponManager>(true);
             if(!w)return null;
             foreach(var group in w.hardpointSets)foreach(var mount in group.weaponOptions){
                 if(!mount||mount.jsonKey!="Troopsx8_UtilityHelo1_F"||!mount.prefab)continue;
                 var filter=mount.prefab.GetComponentInChildren<MeshFilter>(true);
-                if(!filter||!filter.sharedMesh)continue;
-                var m=filter.sharedMesh;
-                if(m.vertexCount!=53874||m.subMeshCount!=3||m.GetIndexCount(2)!=170064)continue;
-                var materials=filter.GetComponent<MeshRenderer>().sharedMaterials;
-                if(materials.Length<3||!materials[2])continue;
-                foreach(string id in uniforms){
-                    var map=materials[2].GetTexture(id);if(!map)return null;
-                    p.SetTexture(id,map);
-                }
+                if(!filter)continue;
+                var source=filter.GetComponent<MeshRenderer>();
+                var m=ApplyUniform(p,filter,source);
+                if(!m)continue;
+                utilityPrefab=entry.unitPrefab;uniformFilter=filter;uniformSource=source;
                 return m;
             }
             return null;
@@ -72,26 +100,28 @@ namespace AH16N {
             // local to the neck gaiter, separate from the game uniform and seats.
             if(seal){
                 seal.localScale=new V(.987f,.972f,.993f);
-                var woven=new MaterialPropertyBlock();
-                woven.SetColor("_BaseColor",new Color(.178f,.195f,.167f,1f));
-                woven.SetFloat("_Smoothness",.095f);
-                woven.SetFloat("_Metallic",0f);
-                woven.SetColor("_EmissionColor",Color.black);
-                foreach(var cloth in seal.GetComponentsInChildren<MeshRenderer>(true))cloth.SetPropertyBlock(woven);
+                if(woven==null){
+                    woven=new MaterialPropertyBlock();
+                    woven.SetColor("_BaseColor",new Color(.178f,.195f,.167f,1f));
+                    woven.SetFloat("_Smoothness",.095f);
+                    woven.SetFloat("_Metallic",0f);
+                    woven.SetColor("_EmissionColor",Color.black);
+                }
+                seal.GetComponentsInChildren(true,collarParts);
+                foreach(var cloth in collarParts){FitCollar(cloth);cloth.SetPropertyBlock(woven);}
+                collarParts.Clear();
             }
             for(int i=0;i<16;i++)bones[i]=Root.GetChild(i);
-            shader=Root.Find("Uniform").GetComponent<MeshRenderer>().sharedMaterial;
+            uniform=Root.Find("Uniform").GetComponent<MeshRenderer>();
+            shader=uniform.sharedMaterial;
             preview=Root.GetComponent<SkinnedMeshRenderer>();
             if(shader&&shader.shader.isSupported&&SystemInfo.graphicsShaderLevel>=45)native=LiveIbis(props);
             preview.enabled=!native;
             if(native){
                 // A real child renderer participates in depth, shadows, cockpit
                 // culling and floating-origin updates with the rest of the airframe.
-                uniform=Root.Find("Uniform").GetComponent<MeshRenderer>();
-                var filter=uniform.gameObject.AddComponent<MeshFilter>();
-                filter.sharedMesh=native;
-                uniform.sharedMaterials=new[]{shader,shader,shader};
-                uniform.localBounds=new Bounds(V.zero,new V(2.3f,2.6f,2.3f));
+                FitUniform();
+                uniform.localBounds=poseBounds;
                 uniform.allowOcclusionWhenDynamic=false;
                 uniform.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;
                 uniform.shadowCastingMode=ShadowCastingMode.On;uniform.receiveShadows=true;
@@ -101,10 +131,19 @@ namespace AH16N {
             Root.gameObject.SetActive(true);
         }
         public bool Uniform=>native;
+        Texture2D nearPalette,farPalette,midPalette;
         public void Render(){
             if(!native||!Root||!Root.gameObject.activeInHierarchy)return;
+            if(pendingUniform!=null)RefreshUniform();
+            if(formation!=null){formation.Put(poseSlot,joints);return;}
             props.SetMatrixArray(skin,joints);
             uniform.SetPropertyBlock(props);
+            if(middle){props.SetTexture(binding,midPalette);middle.SetPropertyBlock(props);}
+            if(coarse){
+                props.SetTexture(binding,farPalette);
+                coarse.SetPropertyBlock(props);
+                props.SetTexture(binding,nearPalette);
+            }
         }
         public void Place(V center,Q yaw,float scale=1){
             Root.SetPositionAndRotation(center,yaw);

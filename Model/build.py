@@ -97,8 +97,23 @@ def addmesh(n,me,m):
     o.parent=PARTS[G];o.location=-V(o.parent['pivot']);o.data.materials.append(MA[m])
     ITEMS.append(o)
     return o
+# Optimize only the static hardware. Glass, painted skin, rotating parts,
+# rigged meshes, sockets, instruments and collision objects retain their shape.
+trim_groups=set("Keel BowL BowR Cabin PostL PostR CoverL CoverR Nose Cowl Mast Engine Boom Saddle Fin TailDrive Gimbal OpticalBall MissionRack Radome".split())
+hardware_materials=set("Gunmetal Parker Rubber Titanium Fastener Seal Carbon Steel Duck Nylon Dark Panel Blackout Burnt".split())
+trim_pass='--light-hardware' in args
+def hardware(m):
+    return trim_pass and G in trim_groups and m in hardware_materials
+def facets(m,r,N):
+    if not hardware(m) or r<=0:return N
+    sides=math.ceil(pi/math.acos(1-min(.00145/r,.25)))
+    if sides%2:sides+=1
+    return min(N,max(6,sides))
 def finish(o,b=0,segments=2):
     if b>0:
+        if hardware(o.data.materials[0].name) and segments==2:
+            if b<=.0038 and not o.data.polygons[0].use_smooth:return o
+            segments=1
         md=o.modifiers.new('Edge radii','BEVEL');md.width=b;md.segments=segments;md.limit_method='ANGLE';md.harden_normals=True
         md=o.modifiers.new('Face normals','WEIGHTED_NORMAL');md.keep_sharp=True
     return o
@@ -129,9 +144,15 @@ def rings(n,R,m='Carbon',end=True,b=0,smooth=True):
 def circle(p,M,r,N):
     return [V(p)+M@V((r*cos(i*2*pi/N),r*sin(i*2*pi/N),0)) for i in range(N)]
 def rod(n,p,q,r,m='Carbon',N=12,r2=None,b=0):
+    if trim_pass and n in ('Gauge case','Gauge recess'):
+        N=36;b=0
+    else:N=facets(m,max(r,r2 or r),N)
     p,q=V(p),V(q);M=V((0,0,1)).rotation_difference((q-p).normalized())
     return rings(n,[circle(p,M,r,N),circle(q,M,r if r2==None else r2,N)],m,True,b)
 def tube(n,points,r,m='Carbon',N=10,loop=False):
+    if trim_pass and n in ('Retaining bezel','Glass edge','Intake bead'):
+        N=4
+    else:N=facets(m,r,N)
     loc=list(map(V,points));R=[];Y=None
     for i,p in enumerate(loc):
         d=(loc[(i+1)%len(loc)]-loc[i-1]) if loop else (loc[min(i+1,len(loc)-1)]-loc[max(i-1,0)])
@@ -142,6 +163,8 @@ def tube(n,points,r,m='Carbon',N=10,loop=False):
     if loop:R.append(R[0])
     return rings(n,R,m,not loop)
 def oval(n,p,d,m='Carbon',N=24,K=12,a=(0,0,0)):
+    if hardware(m):
+        N=facets(m,max(d),N);K=min(K,max(5,N//2+1))
     M=basis(a)
     return rings(n,[[V(p)+M@V((d[0]*cos(2*pi*i/N)*cos(h),d[1]*sin(2*pi*i/N)*cos(h),d[2]*sin(h))) for i in range(N)] for h in [pi*(.998*k/K-.499) for k in range(K+1)]],m)
 def span(a,b,k):return [a+(b-a)*i/k for i in range(k+1)]

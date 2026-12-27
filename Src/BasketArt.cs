@@ -128,10 +128,12 @@ namespace AH16N {
                 renderer.shadowCastingMode=ShadowCastingMode.On;
                 renderer.receiveShadows=true;
                 renderer.allowOcclusionWhenDynamic=false;
-                levels[i]=new LOD(i==0?.042f:.0025f,new Renderer[]{renderer});
+                levels[i]=new LOD(i==0?.235f:.0025f,new Renderer[]{renderer});
             }
             group.SetLODs(levels);
             group.RecalculateBounds();
+            levels[1].screenRelativeTransitionHeight=.04f*group.size/16.55114f;
+            group.SetLODs(levels);
             return root.transform;
         }
         // Called only on plugin shutdown. Changing or unloading a kit must

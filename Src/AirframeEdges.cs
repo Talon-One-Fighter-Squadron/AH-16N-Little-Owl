@@ -15,6 +15,28 @@ namespace AH16N {
             internal MeshRenderer render;
             internal MeshFilter filter;
             internal int sub;
+            internal LodPair pair;
+        }
+        // The coverage pass uses DrawMesh and therefore bypasses Unity's LOD
+        // culling. Only filter the two-level, unfaded groups built by LBArt.
+        // Leave both candidates at a transition or when a part is damaged.
+        sealed class LodPair {
+            internal LODGroup group;
+            internal MeshRenderer near,far;
+            internal Transform root;
+            internal Vector3 center;
+            internal float sizeOverThreshold;
+            internal int serial;
+            internal MeshRenderer skip;
+            internal void Select(int frame,Vector3 eye,float projection){
+                serial=frame;skip=null;
+                if(projection<=0||!group||!group.enabled||!near||!far||!near.enabled||!far.enabled||
+                   near.forceRenderingOff||far.forceRenderingOff||!far.gameObject.activeInHierarchy)return;
+                float d2=(root.TransformPoint(center)-eye).sqrMagnitude;
+                float split=sizeOverThreshold*projection;
+                if(d2<.81f*split*split)skip=far;
+                else if(d2>1.21f*split*split)skip=near;
+            }
         }
         struct BodySection {
             public Matrix4x4 matrix;
@@ -81,6 +103,8 @@ namespace AH16N {
         readonly List<MeshRenderer> scanSurfaces=new List<MeshRenderer>(128);
         readonly List<Material> edgeMaterials=new List<Material>(32);
         readonly HashSet<MeshRenderer> edgeSeen=new HashSet<MeshRenderer>();
+        readonly Dictionary<MeshRenderer,LodPair> edgeLods=new Dictionary<MeshRenderer,LodPair>();
+        int edgeSerial;
         EdgePass edgePass;
         Material finish;
         float refreshEdges;
@@ -112,19 +136,36 @@ namespace AH16N {
             foreach(var mr in scanSurfaces){
                 if(!mr||!edgeSeen.Add(mr)||!mr.TryGetComponent<MeshFilter>(out var mf)||!mf.sharedMesh)continue;
                 var mesh=mf.sharedMesh;
-                if(!edgeModels.TryGetValue(mesh,out bool ours))
-                    edgeModels[mesh]=ours=mesh.name.StartsWith("LB_",StringComparison.Ordinal);
+                if(!edgeModels.TryGetValue(mesh,out bool ours)){
+                    var id=mesh.name;
+                    edgeModels[mesh]=ours=id.StartsWith("LB_",StringComparison.Ordinal)&&!id.StartsWith("LB_Sky_",StringComparison.Ordinal);
+                }
                 if(!ours)continue;
+                if(!edgeLods.TryGetValue(mr,out var pair)&&mr.TryGetComponent<LODGroup>(out var group)&&
+                    group.lodCount==2&&group.fadeMode==LODFadeMode.None){
+                    var levels=group.GetLODs();
+                    float h=levels[0].screenRelativeTransitionHeight;
+                    if(h>0&&levels[0].renderers.Length==1&&levels[0].renderers[0]==mr&&
+                       levels[1].renderers.Length==1&&levels[1].renderers[0] is MeshRenderer far&&far&&
+                       far.transform.parent==mr.transform){
+                        var tr=mr.transform;var s=tr.lossyScale;
+                        float scale=Mathf.Max(Mathf.Abs(s.x),Mathf.Max(Mathf.Abs(s.y),Mathf.Abs(s.z)));
+                        pair=new LodPair{near=mr,far=far,group=group,root=tr,center=group.localReferencePoint,
+                            sizeOverThreshold=group.size*scale/h};
+                        edgeLods[mr]=edgeLods[far]=pair;
+                    }
+                }
                 mr.GetSharedMaterials(edgeMaterials);
                 int slots=mesh.subMeshCount;
                 for(int i=0;i<edgeMaterials.Count&&i<slots;i++){
                     Material mat=edgeMaterials[i];
                     if(!EdgeMaterial(mat))continue;
-                    hullSurfaces.Add(new ShellFilter{render=mr,filter=mf,sub=i});
+                    hullSurfaces.Add(new ShellFilter{render=mr,filter=mf,sub=i,pair=pair});
                 }
             }
         }
         void CollectParts(){
+            if(edgeLods.Count>256)edgeLods.Clear();
             if(edgeModels.Count>512)edgeModels.Clear();
             if(edgePaint.Count>512)edgePaint.Clear();
             if(edgeShaders.Count>128)edgeShaders.Clear();
@@ -172,6 +213,10 @@ namespace AH16N {
                 // Resolve its live state once, including any crash mesh substitution.
                 GeometryUtility.CalculateFrustumPlanes(cam,edgePlanes);
                 int layers=cam.cullingMask,slots=0;
+                int serial=++edgeSerial;
+                var eye=cam.transform.position;
+                float projection=cam.orthographic||QualitySettings.maximumLODLevel>0?0f:
+                    .5f*QualitySettings.lodBias/Mathf.Tan(cam.fieldOfView*(Mathf.Deg2Rad*.5f));
                 MeshRenderer last=null;
                 Mesh m=null;
                 Matrix4x4 matrix=default;
@@ -179,6 +224,10 @@ namespace AH16N {
                     var r=s.render;
                     if(!ReferenceEquals(r,last)){
                         last=r;slots=0;
+                        if(s.pair!=null){
+                            if(s.pair.serial!=serial)s.pair.Select(serial,eye,projection);
+                            if(ReferenceEquals(r,s.pair.skip))continue;
+                        }
                         if(!r||!r.enabled||r.forceRenderingOff||!r.gameObject.activeInHierarchy||!s.filter||
                             (layers&(1<<r.gameObject.layer))==0||r.shadowCastingMode==ShadowCastingMode.ShadowsOnly||
                             !GeometryUtility.TestPlanesAABB(edgePlanes,r.bounds))continue;
